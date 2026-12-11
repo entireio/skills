@@ -15,6 +15,19 @@
       "author": {
         "name": "Entire Inc"
       }
+    },
+    {
+      "name": "entire-stream",
+      "description": "Stream the current Claude Code session live to Entire with /entire stream",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/entireio/entire-stream.git",
+        "path": "plugins/claude-code"
+      },
+      "category": "development",
+      "author": {
+        "name": "Entire Inc"
+      }
     }
   ]
 }
