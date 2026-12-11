@@ -18,7 +18,7 @@
     },
     {
       "name": "entire-stream",
-      "description": "Stream the current Claude Code session live to Entire with /entire stream",
+      "description": "Stream or control the current Claude Code session on Entire with /entire stream and /entire console",
       "source": {
         "source": "git-subdir",
         "url": "https://github.com/entireio/entire-stream.git",
