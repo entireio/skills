@@ -33,7 +33,7 @@ Use this skill whenever the task involves:
 - Doing pre-work research before making changes
 - Any codebase exploration where historical context would help
 
-For a research- or investigate-shaped request, the very first action is an
+For a research- or investigate-shaped request, run `entire status` (below), then
 `entire search` via the `search` skill. Do not open source files or grep first;
 the recorded history says what was tried and why, and code reads come after to
 confirm it.
