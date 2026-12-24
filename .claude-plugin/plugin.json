@@ -1,5 +1,6 @@
 {
   "name": "entire",
+  "displayName": "Entire Skills",
   "version": "0.8.0",
   "description": "Cross-agent skills and commands powered by Entire",
   "author": {
