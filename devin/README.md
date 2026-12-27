@@ -1,11 +1,13 @@
 # Entire for Devin (preview)
 
-The Devin plugin adds three things:
+The Devin plugin adds four things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
 - one always-on rule, [`rules/entire.md`](rules/entire.md), that says when to use
   Entire and which actions need your go-ahead
 - Entire's MCP server, declared in [`mcp.json`](mcp.json)
+- reminders from Entire Brain, if you use it, through one hook in
+  [`hooks/`](hooks)
 
 The manifest is [`.devin-plugin/plugin.json`](../.devin-plugin/plugin.json).
 Most skills run the [Entire CLI](https://docs.entire.com/installation), so
@@ -46,6 +48,35 @@ Neither is a lock, because the `entire` CLI can do the same with the same login.
 To enforce it, limit that account's role, block direct pushes, and require a
 human review that the author can't give.
 
+## Brain reminders
+
+If Brain is installed and has memories for the repository, Devin sees the ones
+that match:
+
+- a file, after it reads, edits or writes it
+- a failure, after a command fails
+
+Each memory appears once per session, marked as unverified history. The hook only
+reads what Brain already has. It doesn't build or refresh Brain, use the network,
+or call a model. It never blocks Devin: if Brain is missing, too old, broken or
+takes more than 3 seconds, Devin sees nothing. It needs `python3`.
+
+Set `ENTIRE_BRAIN_REMINDERS=off` to turn the reminders off.
+
+## Graph context
+
+[Entire Graph](https://github.com/entireio/entire-graph) has its own plugin, which
+can add matching code to your first prompt. To use it, install that plugin next
+to this one, and set `ENTIRE_GRAPH_PROMPT_CONTEXT=1` where Devin runs:
+
+```bash
+devin plugins install entireio/entire-graph
+```
+
+Pin it the same way as this plugin. It is off until you set the variable. Its
+other two switches, for edits and searches, don't work in Devin yet because they
+look for another agent's tool names.
+
 ## Use one region
 
 `entire` reaches every region. To keep traffic in one region, turn off `entire`,
@@ -70,6 +101,8 @@ Devin account.
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | Switching a plugin's servers or tools on and off | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
+| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). Unproven in Devin, including how it reports a failed command |
+| Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |
 
-The plugin has no hooks yet, so it does not record Devin sessions.
+The plugin does not record Devin sessions.

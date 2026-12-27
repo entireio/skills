@@ -31,6 +31,11 @@ test('the manifest uses only documented fields and a valid name', () => {
   assert.match(manifest.name, /^[a-z0-9]+([-.][a-z0-9]+)*$/);
 });
 
+test('the manifest loads one rule and one hook file, and nothing by convention', () => {
+  assert.deepEqual(manifest.rules, ['devin/rules/entire.md']);
+  assert.deepEqual(manifest.hooks, { paths: ['devin/hooks/hooks.json'], exclusive: true });
+});
+
 test('session-handoff checks a session id before using it in a command', () => {
   const skill = read('skills/session-handoff/SKILL.md');
   const check = skill.indexOf('If the session id contains anything other than letters, digits, `.`, `_` and `-`, stop');
@@ -38,7 +43,7 @@ test('session-handoff checks a session id before using it in a command', () => {
 });
 
 test('every path in the manifest exists inside the plugin', () => {
-  for (const entry of [manifest.skills, ...manifest.rules, ...manifest.mcpServers.paths]) {
+  for (const entry of [manifest.skills, ...manifest.rules, ...manifest.mcpServers.paths, ...manifest.hooks.paths]) {
     assert.ok(!path.isAbsolute(entry) && !entry.split('/').includes('..'), `${entry} leaves the plugin`);
     assert.ok(existsSync(path.join(root, entry)), `${entry} does not exist`);
   }

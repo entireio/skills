@@ -94,15 +94,15 @@ npx -y skills@latest add . --list --yes
 If you changed JSON metadata, validate the JSON:
 
 ```bash
-node -e 'for (const f of ["package.json","gemini-extension.json",".codex-plugin/plugin.json",".claude-plugin/plugin.json",".cursor-plugin/plugin.json",".devin-plugin/plugin.json","devin/mcp.json",".agents/plugins/marketplace.json"]) JSON.parse(require("fs").readFileSync(f, "utf8"))'
+node -e 'for (const f of ["package.json","gemini-extension.json",".codex-plugin/plugin.json",".claude-plugin/plugin.json",".cursor-plugin/plugin.json",".devin-plugin/plugin.json","devin/mcp.json","devin/hooks/hooks.json",".agents/plugins/marketplace.json"]) JSON.parse(require("fs").readFileSync(f, "utf8"))'
 ```
 
 If you changed a skill or the Devin files, run the tests. They check the Devin
-manifest, and that every `entire` command and flag in the skills exists. The
-second file needs the tools that `devin/setup/setup.sh install` installs:
+manifest and hooks, and that every `entire` command and flag in the skills
+exists. The last file needs the tools that `devin/setup/setup.sh install` installs:
 
 ```bash
-node --test tests/devin-plugin.test.mjs
+node --test tests/devin-plugin.test.mjs tests/devin-hooks.test.mjs
 node --test tests/commands.test.mjs
 ```
 
