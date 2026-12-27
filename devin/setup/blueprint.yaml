@@ -11,12 +11,18 @@
 # The tools go in /usr/local, or in ~/.local if the build cannot write there.
 # Before release, pin a commit on the main branch.
 
+# To sign Devin sessions in to Entire, bind a service account first (README.md,
+# "Sign Devin sessions in"). Then remove the "# " from the two lines below, and
+# add --service-account and the account's ID after "install" in the next step.
+
 initialize:
+  # - name: Install Devin's sign-in tool
+  #   uses: github.com/CognitionAI/actions/setup-devin-oidc@v0.1.9
   - name: Install the Entire CLI, Graph, and Brain
     run: |
       set -euo pipefail
-      commit=97866d51940275d2e82969a08f8746ce7c853cfb
-      sha256=23e9c60e39298f02caff2e9e2c272741e36ac54d5748dd408b24d943cd5507f2
+      commit=d91c17e47af6df52386b2dc8e8e3c736768468f8
+      sha256=f45a282279b655ce8b53b69b3086fa9ddf19af459026a4e79d8deb88e0b94ce0
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
