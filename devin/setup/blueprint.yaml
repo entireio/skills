@@ -7,12 +7,16 @@
 #
 # If a network policy applies, allow install.entire.com, github.com, and
 # *.githubusercontent.com.
+#
+# The tools go in /usr/local, or in ~/.local if the build cannot write there.
+# Before release, pin a commit on the main branch.
 
 initialize:
   - name: Install the Entire CLI, Graph, and Brain
     run: |
-      commit=ad38425d23aa0e5196569a7f7891c4ea398a5230
-      sha256=4695c315e3e5ab3fe31d733fab5b1e8f8e2d0e5185ec0fd803f8fbf9b196d96e
+      set -euo pipefail
+      commit=524161b76dc98783fc5a711f6da7a3ec5545410d
+      sha256=bdc17c0986c565db20c145fb562762ab5683f76a9870cc78f42a6ec39049dc00
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
@@ -24,15 +28,22 @@ initialize:
 # missing. It downloads nothing when the tools are already in place.
 maintenance:
   - name: Keep Entire ready
-    run: /usr/local/bin/entire-devin install
+    run: |
+      bin=/usr/local/bin
+      [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+      "$bin/entire-devin" install
 
 # A step that fails here fails the whole build, so this one only reports.
 post-build:
   - name: Check the Entire tools
-    run: entire devin check --tools || echo "Entire needs attention. The build continues."
+    run: |
+      bin=/usr/local/bin
+      [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+      PATH="$bin:$PATH" "$bin/entire-devin" check --tools || echo "Entire needs attention. The build continues."
 
 knowledge:
   - name: entire-setup
     contents: |
       Entire is installed in this environment. If an `entire` command fails, run
-      `entire devin check` and follow the fixes it prints.
+      `entire devin check` and show the person what it prints. Do not run the
+      fixes it suggests unless the person asks you to.
