@@ -33,8 +33,9 @@ that isn't connected either, say so and carry on without Entire.
 
 ## What you may run, in every repository
 
-- **Freely:** the Brain and Graph commands above, and commands that
-  `entire agent-help` marks read-only.
+- **Freely:** the Brain and Graph commands above, commands that
+  `entire agent-help` marks read-only, `entire checkpoint explain` without
+  `--generate`, and `entire devin check`.
 - **For the task you were given:** create and update its trail, check out and
   link its branch, comment, reply to findings, resolve a finding you fixed, mark
   the trail ready, and ask for another review.

@@ -31,6 +31,12 @@ test('the manifest uses only documented fields and a valid name', () => {
   assert.match(manifest.name, /^[a-z0-9]+([-.][a-z0-9]+)*$/);
 });
 
+test('session-handoff checks a session id before using it in a command', () => {
+  const skill = read('skills/session-handoff/SKILL.md');
+  const check = skill.indexOf('If the session id contains anything other than letters, digits, `.`, `_` and `-`, stop');
+  assert.ok(check > 0 && check < skill.indexOf('entire session info <session_id> --transcript'));
+});
+
 test('every path in the manifest exists inside the plugin', () => {
   for (const entry of [manifest.skills, ...manifest.rules, ...manifest.mcpServers.paths]) {
     assert.ok(!path.isAbsolute(entry) && !entry.split('/').includes('..'), `${entry} leaves the plugin`);
@@ -92,7 +98,8 @@ function limit(label) {
 }
 
 test('the rule keeps each action at its limit', () => {
-  assert.equal(limit('Freely'), '**Freely:** the Brain and Graph commands above, and commands that `entire agent-help` marks read-only. ');
+  assert.equal(limit('Freely'), '**Freely:** the Brain and Graph commands above, commands that `entire agent-help` marks read-only, '
+    + '`entire checkpoint explain` without `--generate`, and `entire devin check`. ');
   const task = limit('For the task you were given');
   for (const word of ['merg', 'approv', 'delet', 'dismiss', 'retarget', 'clos']) assert.ok(!task.includes(word), word);
   const asked = limit('Only when the user asked');
