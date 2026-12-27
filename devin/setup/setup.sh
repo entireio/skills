@@ -653,27 +653,40 @@ check_sign_in() {
 }
 
 check_capture() {
-  local agents missing file
-  file="$(git rev-parse --show-toplevel)/.devin/hooks.v1.json"
-  agents=$(entire agent list </dev/null 2>/dev/null) || true
+  local agents missing="" file root other_hooks=""
+  root=$(git rev-parse --show-toplevel)
+  file="$root/.devin/hooks.v1.json"
   if ! command -v entire-agent-devin >/dev/null; then
     fix "The Devin capture agent, entire-agent-devin, is not on PATH. Devin sessions are not captured." \
       "There is no released version to install yet. Watch https://github.com/entireio/external-agents"
-  elif [ ! -e "$file" ]; then
-    fix "Devin capture is installed but not turned on here. Devin sessions are not captured." "Run: entire enable --agent devin"
+    return 0
   elif ! command -v jq >/dev/null; then
     fix "jq is not installed, so the Devin hooks were not checked." "Install jq, then run this again."
+    return 0
+  # Git does not track this file, so a new clone lacks the setting even if the
+  # repository has the hooks.
+  elif ! jq -e '.external_agents == true' "$root/.entire/settings.local.json" >/dev/null 2>&1; then
+    fix "Devin capture is installed but not turned on in this clone. Devin sessions are not captured." \
+      "Run: entire enable --agent devin. If that fails, correct .devin/hooks.v1.json or move it away first."
+    return 0
+  fi
+
   # "entire agent list" leaves the agent out if it cannot read its hooks file.
   # "entire enable" fails on such a file too, so the file comes first.
-  elif ! missing=$(missing_devin_hooks "$file" 2>/dev/null) || ! grep -Eq '^[ ✓]*devin( |$)' <<<"$agents"; then
+  agents=$(entire agent list </dev/null 2>/dev/null) || true
+  if [ -e "$file" ] && { ! missing=$(missing_devin_hooks "$file" 2>/dev/null) || ! grep -Eq '^[ ✓]*devin( |$)' <<<"$agents"; }; then
     fix ".devin/hooks.v1.json cannot be read as a hooks file. Devin sessions are not captured." \
       "Correct the file or move it away. Then run: entire enable --agent devin"
-  elif ! grep -Eq '✓ +devin( |$)' <<<"$agents"; then
-    # The file can be valid JSON that the CLI still refuses.
-    fix "Devin capture is installed but not turned on here. Devin sessions are not captured." \
-      "Run: entire enable --agent devin. If that fails, correct .devin/hooks.v1.json or move it away first."
+  elif [ ! -e "$file" ] || [ "$missing" = "SessionStart, UserPromptSubmit, Stop, SessionEnd" ]; then
+    # Entire's plugin for Devin has the same hooks. Devin loads them.
+    if [ -e "$file" ]; then other_hooks=yes; fi
+    unknown "This repository has no Entire hooks for Devin. Sessions are captured only if Entire's plugin is installed in Devin. To add the hooks here instead, run: entire enable --agent devin.${other_hooks:+ If that fails, correct .devin/hooks.v1.json or move it away first.}"
   elif [ -n "$missing" ]; then
     fix "Devin capture is incomplete. No Entire hook runs on: $missing" "Run: entire enable --agent devin --force"
+  elif ! grep -Eq '✓ +devin( |$)' <<<"$agents"; then
+    # The file can be valid JSON that the CLI still refuses.
+    fix "Entire does not accept .devin/hooks.v1.json. Devin sessions may not be captured." \
+      "Run: entire enable --agent devin. If that fails, correct the file or move it away first."
   else
     ok "Entire's Devin hooks are in place"
     unknown "This check cannot tell yet if a session was only partly captured."

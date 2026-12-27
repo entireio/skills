@@ -32,7 +32,7 @@ On your own machine, run `entire login`. Devin cloud sessions sign in as a [serv
 
 A token works for about 45 minutes, even after you remove the binding. To stop access sooner, revoke the service account's grants.
 
-If your Devin has its own address instead of app.devin.ai, this sign-in is not supported yet. Use a secret with a short life, and replace it before it expires:
+This sign-in is set up for app.devin.ai. A Devin with its own address [issues tokens from that address](https://docs.devin.ai/product-guides/oidc), so use a secret with a short life, and replace it before it expires:
 
 ```bash
 (umask 077; entire service-account secret create acme/devin --expires-in-days 30 > ~/devin.secret)

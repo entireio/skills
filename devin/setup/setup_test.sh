@@ -331,7 +331,9 @@ test_check_every_devin_hook() {
   export AGENTS="$T/agents"
   echo "  ✓ devin (project)" >"$AGENTS"
   new_repo
-  local start prompt stop end
+  mkdir .entire
+  echo '{"external_agents": true}' >.entire/settings.local.json
+  local start prompt stop end off
   start=$(hook session-start) prompt=$(hook user-prompt-submit) stop=$(hook stop) end=$(hook session-end)
 
   hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
@@ -357,7 +359,22 @@ test_check_every_devin_hook() {
   no_jq
   run env PATH="$T/stub:$T/nojq" "$HERE/setup.sh" check; rc 1; has "$OUT" "jq is not installed"
   echo "    devin" >"$AGENTS"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not turned on here"; has "$OUT" "or move it away first"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "does not accept .devin/hooks.v1.json"; has "$OUT" "or move it away first"
+
+  # A new clone has the committed hooks, but not the untracked setting.
+  for off in '{}' '{"external_agents": false}' '{'; do
+    echo "$off" >.entire/settings.local.json
+    run "$HERE/setup.sh" check; rc 1; has "$OUT" "not turned on in this clone"; hasnt "$OUT" "cannot be read as"
+  done
+  rm .entire/settings.local.json
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not turned on in this clone"
+  echo '{"external_agents": true}' >.entire/settings.local.json
+
+  # With no hooks here, they can still come from the plugin.
+  hooks_file Stop="echo mine"
+  run "$HERE/setup.sh" check; has "$OUT" "[?]    This repository has no Entire hooks for Devin"; hasnt "$OUT" "hooks are in place"
+  has "$OUT" "or move it away first"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
 
   # The CLI leaves out an agent whose hooks file it cannot read.
   echo "    codex" >"$AGENTS"
@@ -367,7 +384,7 @@ test_check_every_devin_hook() {
   echo '{' >.devin/hooks.v1.json
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "cannot be read as a hooks file"
   rm .devin/hooks.v1.json
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not turned on here"
+  run "$HERE/setup.sh" check; has "$OUT" "[?]    This repository has no Entire hooks for Devin"; hasnt "$OUT" "are not captured"
 }
 
 test_check_outside_a_repository() {
@@ -424,14 +441,16 @@ sign_in_setup() {
   # shellcheck disable=SC2016
   printf '#!/bin/sh\n[ "$1 $2" = "token --audience" ] || exit 9\necho "devin-identity+/= for $3"\n' >"$PREFIX/bin/devin-oidc"
   chmod +x "$PREFIX/bin/devin-oidc"
-  run "$HERE/setup.sh" install --service-account "$ACCOUNT" --auth-url "$AUTH"; rc 0
+  # A private folder in place of /dev/shm, so that a test cannot touch a real
+  # session's token or another test run.
+  SHM=$(mktemp -d "$ROOT/shm.XXXXXX")
+  sed "s|/dev/shm|$SHM|g" "$HERE/setup.sh" >"$T/setup.sh"
+  ! cmp -s "$HERE/setup.sh" "$T/setup.sh" || fail "setup.sh does not use /dev/shm"
+  chmod +x "$T/setup.sh"
+  CACHE="$SHM/entire-devin-$(id -u)"
+  run "$T/setup.sh" install --service-account "$ACCOUNT" --auth-url "$AUTH"; rc 0
   has "$OUT" "sign in as $ACCOUNT"
   trust_server
-  # A test must not share the real token directory.
-  CACHE="/dev/shm/entire-devin-$(id -u)"
-  [ -w /dev/shm ] || fail "these tests need /dev/shm"
-  rm -rf "$CACHE"
-  trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$CACHE"' EXIT
 }
 
 test_sign_in_and_reuse() {
@@ -620,12 +639,64 @@ test_odd_lifetimes_are_refused() {
 # /dev/shm is missing on macOS. The token must not go to a disk instead.
 test_no_token_on_disk_without_shared_memory() {
   sign_in_setup ok
-  sed -i "s|/dev/shm|$T/missing|g" "$PREFIX/lib/entire-devin/bin/entire-devin"
+  rmdir "$SHM"
   mkdir "$T/tmp"
   export TMPDIR="$T/tmp"
   run entire auth status --json; rc 0; has "$OUT" '"account_type": "service_account"'
-  [ ! -e "$CACHE" ] || fail "the test did not take /dev/shm away"
+  [ ! -e "$SHM" ] || fail "made a folder in place of /dev/shm"
   ! grep -rqE "^eyJ|devin-identity" "$T/tmp" "$T/data" || fail "a token was saved to disk"
+}
+
+# token_file RENEW_AT EXPIRES_AT: change the times in the saved token.
+token_file() { awk -v r="$1" -v e="$2" 'NR == 2 { $0 = r } NR == 3 { $0 = e } 1' "$CACHE/token" >"$T/token" && cat "$T/token" >"$CACHE/token"; }
+
+test_saved_token_is_used_only_while_it_is_good() {
+  sign_in_setup ok
+  local now
+  entire auth status --json >/dev/null 2>&1
+  [ $(($(sed -n 3p "$CACHE/token") - $(sed -n 2p "$CACHE/token"))) -eq 300 ] || fail "not renewed 5 minutes early" "$(sed -n 2,3p "$CACHE/token")"
+
+  # Due for renewal, but the server refuses: use it until it expires.
+  echo refuse >"$T/server/mode"
+  now=$(date +%s)
+  token_file 1 $((now + 600))
+  run entire auth status --json; rc 0; has "$OUT" '"logged_in": true'
+  rm "$CACHE/failed"
+  token_file 1 $((now - 1))
+  run entire auth status --json; rc 1; has "$OUT" "refused this session"
+
+  # A pause that ends too far away is damage, for example from a changed clock.
+  echo ok >"$T/server/mode"
+  printf '%s\nold reason\n' $((now + 9999)) >"$CACHE/failed"
+  run entire auth status --json; rc 0; hasnt "$OUT" "old reason"
+
+  # Another account must not get this account's token.
+  run entire-devin install --service-account "${ACCOUNT%V}W" --auth-url "$AUTH"; rc 0
+  run entire auth status --json; rc 1; has "$OUT" "refused this session"
+}
+
+test_exchange_is_private() {
+  sign_in_setup ok
+  stub curl "echo \"\$*\" >>'$T/curls'; exec '$REAL_CURL' \"\$@\""
+  mkdir -m 777 "$CACHE"
+  chmod 777 "$CACHE"
+  run entire auth status --json; rc 0
+  has "$(ls -ld "$CACHE")" "drwx------"
+  # Other users can read a program's arguments.
+  hasnt "$(cat "$T/curls")" devin-identity
+  # No .curlrc, and no redirect to another server.
+  case "$(cat "$T/curls")" in "-q "*) ;; *) fail "-q must come first" "$(cat "$T/curls")" ;; esac
+  hasnt "$(cat "$T/curls")" " -L"; hasnt "$(cat "$T/curls")" "--location"
+}
+
+test_sign_in_messages() {
+  sign_in_setup ok
+  stub curl "printf '{\"error_description\":\"no \\033[2Jentry\"}\\n400'"
+  run entire auth status --json; rc 1; has "$OUT" "no [2Jentry"; hasnt "$OUT" $'\033'
+  rm "$T/stub/curl"
+  run entire-devin install --auth-url "$AUTH"; rc 1; has "$OUT" "needs --service-account"
+  rm "$PREFIX/bin/devin-oidc"
+  [ -x /usr/local/bin/devin-oidc ] || { run entire-devin install; rc 0; has "$OUT" "devin-oidc is not installed, so sign-in will fail"; }
 }
 
 test_help_inside_a_text_still_signs_in() {
