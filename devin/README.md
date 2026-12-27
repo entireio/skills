@@ -1,13 +1,15 @@
 # Entire for Devin (preview)
 
-The Devin plugin adds four things:
+The Devin plugin adds five things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
 - one always-on rule, [`rules/entire.md`](rules/entire.md), that says when to use
   Entire and which actions need your go-ahead
 - Entire's MCP server, declared in [`mcp.json`](mcp.json)
-- reminders from Entire Brain, if you use it, through one hook in
-  [`hooks/`](hooks)
+- capture of Devin sessions, once you turn it on
+- reminders from Entire Brain, if you use it
+
+The last two run through [`hooks/hooks.json`](hooks/hooks.json).
 
 The manifest is [`.devin-plugin/plugin.json`](../.devin-plugin/plugin.json).
 Most skills run the [Entire CLI](https://docs.entire.com/installation), so
@@ -48,6 +50,24 @@ Neither is a lock, because the `entire` CLI can do the same with the same login.
 To enforce it, limit that account's role, block direct pushes, and require a
 human review that the author can't give.
 
+## Session capture
+
+The plugin runs `entire hooks devin` when a session starts or ends, before and
+after each turn, and after every tool call. That records a session only if:
+
+- Entire is enabled in the repository
+- `external_agents` is `true` in its Entire settings
+- the capture agent `entire-agent-devin` is on `PATH`. It has no release yet
+
+Otherwise nothing is written. Recorded sessions go where the repository's other
+sessions go: Entire pushes them with your code unless
+[you turn that off](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local). A
+repository can also have these hooks from `entire enable`. Having both records a
+prompt once.
+
+The hooks print nothing and never block Devin. If `PATH` has a relative entry,
+they do nothing, so that a repository can't supply its own `entire`.
+
 ## Brain reminders
 
 If Brain is installed and has memories for the repository, Devin sees the ones
@@ -80,8 +100,8 @@ devin plugins install entireio/entire-graph
 ```
 
 Pin it the same way as this plugin. It is off until you set the variable. Its
-other two switches, for edits and searches, don't work in Devin yet because they
-look for another agent's tool names.
+other two switches, for edits and searches, need a version newer than 0.6.0,
+which only knows another agent's tool names.
 
 ## Use one region
 
@@ -108,8 +128,7 @@ Devin account.
 | Switching a plugin's servers or tools on and off | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | Finding the plugin's files from a hook, for Brain and Graph | Unproven. Devin's [changelog](https://docs.devin.ai/cli/changelog/stable) says plugin hooks get `CLAUDE_PLUGIN_ROOT`. If they don't, no reminders or context appear |
+| Session capture | Checked with made-up events, an unreleased capture agent, and Entire CLI 0.14.1. Unproven in Devin |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). Unproven in Devin, including how it reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |
-
-The plugin does not record Devin sessions.

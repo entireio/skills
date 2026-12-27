@@ -63,7 +63,7 @@ entire session info <session_id> --transcript > /tmp/handoff-<session_id>.jsonl
 
 Snapshot is bounded to the file size at command start. Output is JSONL for most agents and a single JSON document for Gemini CLI.
 
-If it fails with `has no transcript path recorded` (common for imported sessions), and the session's list entry has a `last_checkpoint_id`, stream the stored copy instead:
+If it fails because there is no local transcript (`has no transcript path recorded` is common for imported sessions, `transcript not found` for ended Devin sessions), and the session's list entry has a `last_checkpoint_id`, stream the stored copy instead:
 
 ```bash
 entire checkpoint explain <last_checkpoint_id> --transcript > /tmp/handoff-<session_id>.jsonl

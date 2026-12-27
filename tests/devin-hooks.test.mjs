@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const events = JSON.parse(readFileSync(path.join(root, 'devin/hooks/hooks.json'), 'utf8')).hooks;
-const [group] = events.PostToolUse;
+const [capture, group] = events.PostToolUse;
 const [hook] = group.hooks;
 
 const GOTCHA = 'Never retry charges: the gateway is not idempotent';
@@ -64,9 +64,38 @@ const exec = (response, command = 'make test') => ({
   hook_event_name: 'PostToolUse', session_id: 's1', tool_name: 'exec', tool_input: { command }, tool_response: response,
 });
 
-test('only the documented event is used, with an anchored matcher and a timeout', () => {
-  assert.deepEqual(Object.keys(events), ['PostToolUse']);
-  assert.equal(events.PostToolUse.length, 1);
+const VERBS = {
+  SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit', PostToolUse: 'post-tool-use',
+  Stop: 'stop', SessionEnd: 'session-end',
+};
+
+test('every session event is passed on, silently, whatever Entire does', (t) => {
+  assert.deepEqual(Object.keys(events), Object.keys(VERBS));
+  const event = JSON.stringify({ session_id: 's1', prompt: '$(touch "$HOME/ran")' });
+  for (const [name, verb] of Object.entries(VERBS)) {
+    const [{ matcher, hooks }] = events[name];
+    assert.equal(matcher, '');
+    assert.equal(hooks.length, 1);
+    assert.equal(hooks[0].timeout, 30);
+    for (const end of ['exit 0', 'exit 2', 'kill -SEGV $$']) {
+      const dir = setup(t, `echo "$@" > "$HOME/args"; cat > "$HOME/stdin"; echo out; echo err >&2; ${end}`);
+      const start = (env) => {
+        const result = spawnSync('/bin/sh', ['-c', hooks[0].command], { ...options(dir, env), input: event, encoding: 'utf8' });
+        assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', ''], `${name}, ${end}`);
+      };
+      for (const PATH of ['/usr/bin:/bin', `bin:${dir}/bin:/usr/bin:/bin`, `${dir}/bin:/usr/bin:/bin:`]) start({ PATH });
+      assert.ok(!existsSync(path.join(dir, 'args')), name);
+      start();
+      assert.equal(readFileSync(path.join(dir, 'args'), 'utf8'), `hooks devin ${verb}\n`);
+      assert.equal(readFileSync(path.join(dir, 'stdin'), 'utf8'), event);
+      assert.ok(!existsSync(path.join(dir, 'ran')));
+    }
+  }
+});
+
+test('Brain reminders use one event, with an anchored matcher and a timeout', () => {
+  assert.equal(events.PostToolUse.length, 2);
+  assert.match(capture.hooks[0].command, /entire hooks devin/);
   assert.equal(group.matcher, '^(read|edit|write|exec)$');
   assert.equal(hook.type, 'command');
   assert.equal(hook.timeout, 5);
