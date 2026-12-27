@@ -415,7 +415,9 @@ check_capture() {
     fix ".devin/hooks.v1.json cannot be read as a hooks file. Devin sessions are not captured." \
       "Correct the file or move it away. Then run: entire enable --agent devin"
   elif ! grep -Eq '✓ +devin( |$)' <<<"$agents"; then
-    fix "Devin capture is installed but not turned on here. Devin sessions are not captured." "Run: entire enable --agent devin"
+    # The file can be valid JSON that the CLI still refuses.
+    fix "Devin capture is installed but not turned on here. Devin sessions are not captured." \
+      "Run: entire enable --agent devin. If that fails, correct .devin/hooks.v1.json or move it away first."
   elif [ -n "$missing" ]; then
     fix "Devin capture is incomplete. No Entire hook runs on: $missing" "Run: entire enable --agent devin --force"
   else
@@ -472,11 +474,13 @@ check_repo() {
 
   # entire doctor exits 0 for some problems, such as missing Git hooks, so any
   # line that does not mean healthy counts. Its report can quote the repository,
-  # so only headings such as "Git hooks: NOT INSTALLED" are repeated here.
+  # even as a line that looks like a heading, so none of it is printed here.
   out=$(entire doctor </dev/null 2>&1) || status=$?
   if [ "$status" -ne 0 ] || grep -Evq '^✓|^[[:space:]]*$|^No stuck sessions found\.$' <<<"$out"; then
-    out=$(grep -E '^[A-Za-z ]{1,40}: [A-Z ]{1,40}$' <<<"$out" | paste -sd, - | sed 's/,/, /g') || true
-    fix "entire doctor has something to report${out:+: $out}." "To read it, run: entire doctor. To apply its repairs: entire doctor --force"
+    if grep -qxF 'Git hooks: NOT INSTALLED' <<<"$out"; then
+      fix "Entire's Git hooks are not installed. Commits are not linked to sessions." "Run: entire enable"
+    fi
+    fix "entire doctor has something to report." "To read it, run: entire doctor. To apply its repairs: entire doctor --force"
   else
     ok "entire doctor found no problems"
   fi
