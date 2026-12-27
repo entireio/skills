@@ -56,13 +56,16 @@ that match:
 - a file, after it reads, edits or writes it
 - a failure, after a command fails
 
-Only files in the repository Devin works in count, not files in submodules, other
-folders or other repositories. Files changed with `apply_patch` add nothing yet.
-Each memory appears once per session, marked as unverified history. The hook only
-reads what Brain already has. It doesn't build or refresh Brain, use the network,
-or call a model. It never blocks Devin: if Brain is missing, too old, broken or
-takes more than 3 seconds, Devin sees nothing. It needs `python3`, and stays
-silent if `PATH` has a relative entry.
+Only files in the Git repository Devin works in count, not files in submodules,
+other folders or other repositories. Files changed with `apply_patch` add nothing
+yet. Each memory appears once per session, marked as unverified history.
+
+The hook shows what Brain already has. It doesn't build or refresh Brain, use the
+network, or call a model. Brain does note on disk which memories it showed. The
+hook never blocks Devin: if Brain is missing, too old or broken, Devin sees
+nothing. If Brain once takes more than 3 seconds, reminders stay off for the rest
+of that session. The hook needs `python3`, stays silent if `PATH` has a relative
+entry, and doesn't run an `entire` that is inside the repository.
 
 Set `ENTIRE_BRAIN_REMINDERS=off` to turn the reminders off.
 
