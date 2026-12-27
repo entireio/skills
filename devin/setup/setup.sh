@@ -35,6 +35,10 @@ Before install, run a command as "setup.sh <command>". After it:
 
   entire devin install          Install the Entire CLI, Graph, and Brain at
                                 pinned versions. Safe to run again
+    --service-account <svc_id>  Also sign Devin cloud sessions in as this
+                                service account. "none" turns it off again
+    --auth-url <url>            The service account's Auth URL. The default is
+                                https://us.auth.entire.io
   entire devin install-capture  Install the Devin capture agent. Not available
                                 yet
   entire devin check            Say what is missing and how to fix it. Changes
@@ -78,8 +82,11 @@ use_prefix() {
 
 # The prefix that this copy was installed under, if it is an installed copy.
 own_prefix() {
-  local self="${BASH_SOURCE[0]}"
-  [ ! -L "$self" ] || self=$(readlink "$self")
+  local self="${BASH_SOURCE[0]}" target
+  while [ -L "$self" ]; do
+    target=$(readlink "$self")
+    case "$target" in /*) self="$target" ;; *) self="$(dirname "$self")/$target" ;; esac
+  done
   case "$self" in /*/lib/entire-devin/bin/entire-devin) echo "${self%/lib/entire-devin/bin/entire-devin}" ;; esac
 }
 
@@ -99,6 +106,186 @@ find_install() {
 }
 
 as_owner() { ${SUDO:+"$SUDO"} "$@"; }
+
+# --- Sign-in -----------------------------------------------------------------
+# With a service account configured, the links for "entire" and
+# "git-remote-entire" point at this script. It gets an Entire token for the
+# Devin session, keeps it until it is due for renewal, and runs the real
+# program with ENTIRE_TOKEN set. The CLI cannot renew such a token by itself.
+
+say() { echo "entire-devin: $1" >&2; }
+
+read_sign_in() {
+  SERVICE_ACCOUNT=$(sed -n 's/^service_account=//p' "$LIB/sign-in" 2>/dev/null)
+  AUTH_URL=$(sed -n 's/^auth_url=//p' "$LIB/sign-in" 2>/dev/null)
+  [ -n "$SERVICE_ACCOUNT" ]
+}
+
+# /dev/shm is memory, so a token there does not reach a saved disk image.
+token_dir() {
+  local base=/dev/shm dir
+  { [ -d "$base" ] && [ -w "$base" ]; } || base="${TMPDIR:-/tmp}"
+  dir="${base%/}/entire-devin-$(id -u)"
+  mkdir -m 700 "$dir" 2>/dev/null || true
+  # Another user could have made this directory first.
+  { [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ]; } || return 1
+  chmod 700 "$dir" && echo "$dir"
+}
+
+sha256_text() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
+
+json_text() { sed -n "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"\([^\"]*\)\".*/\1/p" | head -n 1; }
+
+hide_tokens() { sed -e 's/eyJ[A-Za-z0-9._-]*/[token]/g' -e 's/ent_svc_[A-Za-z0-9._-]*/[secret]/g' | tr -d '\000-\010\013-\037' | cut -c1-300; }
+
+find_devin_oidc() {
+  local path
+  for path in "$PREFIX/bin/devin-oidc" /usr/local/bin/devin-oidc; do
+    [ ! -x "$path" ] || { echo "$path"; return 0; }
+  done
+  return 1
+}
+
+# Sets TOKEN, RENEW_AT, and EXPIRES_AT, or sets REASON and returns 1.
+exchange_token() {
+  local tool identity reply code body lifetime now errors
+  tool=$(find_devin_oidc) || {
+    REASON="devin-oidc is not installed. Add Devin's setup-devin-oidc action to the environment blueprint."
+    return 1
+  }
+  now=$(date +%s)
+  errors=$(mktemp)
+  if ! identity=$("$tool" token --audience "$AUTH_URL/api/authz/sts" 2>"$errors"); then
+    REASON="Devin gave no identity token: $(tail -n 1 "$errors" | hide_tokens)"
+    rm -f "$errors"
+    return 1
+  fi
+  rm -f "$errors"
+  # The token goes through standard input, because other users can read a
+  # program's arguments. -q ignores .curlrc. Redirects are not followed.
+  reply=$(printf '%s' "$identity" | curl -q -sS --proto '=https' --connect-timeout 5 --max-time 20 \
+    -w '\n%{http_code}' -u entire-cli: "$AUTH_URL/oauth/token" \
+    --data-urlencode grant_type=urn:ietf:params:oauth:grant-type:token-exchange \
+    --data-urlencode subject_token_type=urn:ietf:params:oauth:token-type:jwt \
+    --data-urlencode subject_token@- \
+    --data-urlencode "audience=$AUTH_URL" \
+    --data-urlencode "resource=$SERVICE_ACCOUNT" 2>&1) || {
+    REASON="cannot reach $AUTH_URL: $(printf '%s' "$reply" | hide_tokens | head -n 1)"
+    return 1
+  }
+  code="${reply##*$'\n'}"
+  body="${reply%$'\n'*}"
+  if [ "$code" != 200 ]; then
+    REASON="$AUTH_URL refused this session (HTTP $code): $(printf '%s' "$body" | json_text error_description | hide_tokens)"
+    return 1
+  fi
+  TOKEN=$(printf '%s' "$body" | json_text access_token)
+  lifetime=$(printf '%s' "$body" | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
+  case "$TOKEN" in "" | *[!A-Za-z0-9._-]*) TOKEN="" ;; esac
+  if [ -z "$TOKEN" ] || [ -z "$lifetime" ]; then
+    TOKEN=""
+    REASON="$AUTH_URL sent a reply that holds no usable token."
+    return 1
+  fi
+  EXPIRES_AT=$((now + lifetime))
+  # Renew 5 minutes early, or at half-life for a short token.
+  if [ "$lifetime" -gt 600 ]; then RENEW_AT=$((EXPIRES_AT - 300)); else RENEW_AT=$((now + lifetime / 2)); fi
+}
+
+# Sets TOKEN, or sets REASON and returns 1.
+get_token() {
+  local dir="" now key="$SERVICE_ACCOUNT $AUTH_URL" saved_key="" saved_token="" until="" why=""
+  TOKEN="" REASON="" RENEW_AT=0 EXPIRES_AT=0
+  now=$(date +%s)
+  if dir=$(token_dir); then
+    if [ -f "$dir/token" ]; then
+      { read -r saved_key && read -r RENEW_AT && read -r EXPIRES_AT && read -r saved_token; } <"$dir/token" || saved_key=""
+      case "$RENEW_AT:$EXPIRES_AT" in :* | *: | *[!0-9:]*) saved_key="" ;; esac
+      if [ "$saved_key" = "$key" ] && [ "$now" -lt "$RENEW_AT" ]; then
+        TOKEN="$saved_token"
+        return 0
+      fi
+    fi
+    # After a failure, wait before trying again. Hooks run many commands.
+    if [ -f "$dir/failed" ]; then
+      { read -r until && read -r why; } <"$dir/failed" || until=""
+      case "$until" in "" | *[!0-9]*) until=0 ;; esac
+      if [ "$now" -lt "$until" ] && [ "$until" -le $((now + 30)) ]; then REASON="$why"; fi
+    fi
+  else
+    dir=""
+  fi
+
+  if [ -z "$REASON" ] && exchange_token; then
+    if [ -n "$dir" ]; then
+      rm -f "$dir/failed"
+      save "$dir" token "$key" "$RENEW_AT" "$EXPIRES_AT" "$TOKEN"
+    fi
+    return 0
+  fi
+  if [ -n "$dir" ] && [ "$REASON" != "$why" ]; then save "$dir" failed "$((now + 30))" "$REASON"; fi
+  # A token that is due for renewal still works until it expires.
+  if [ "$saved_key" = "$key" ] && [ "$now" -lt "$EXPIRES_AT" ]; then
+    TOKEN="$saved_token"
+    return 0
+  fi
+  return 1
+}
+
+# save DIR NAME LINE...: replace the file in one step, so that two commands at
+# once each read a whole file. Failing to save only costs another exchange.
+save() {
+  local dir="$1" name="$2" new
+  shift 2
+  new=$(umask 077 && mktemp "$dir/.$name.XXXXXX" 2>/dev/null) || return 0
+  { printf '%s\n' "$@" >"$new" && mv -f "$new" "$dir/$name"; } 2>/dev/null || rm -f "$new"
+}
+
+# True for commands that never contact Entire, so a build does not sign in.
+is_local_command() {
+  case "${1:-}" in "" | version | help | plugin | completion | devin | -h | --help) return 0 ;; esac
+  case " $* " in *" --help "* | *" -h "*) return 0 ;; esac
+  return 1
+}
+
+run_signed_in() {
+  { set +x; } 2>/dev/null # A trace would show the token.
+  local program="$1"
+  shift
+  PREFIX=$(own_prefix)
+  LIB="$PREFIX/lib/entire-devin"
+  [ -x "$LIB/bin/$program" ] || { say "$LIB/bin/$program is missing. Run: entire-devin install"; exit 1; }
+
+  # The CLI hides DEVIN_ and certificate variables from plugins, and the check
+  # needs them. Start this script directly instead.
+  if [ "$program" = entire ] && [ "${1:-}" = devin ]; then
+    shift
+    exec "$PREFIX/bin/entire-devin" "$@"
+  fi
+
+  # A token that the user set wins. One that this script set may need renewal,
+  # because a long command passes its environment to everything it starts.
+  if [ -n "${ENTIRE_TOKEN:-}" ] &&
+    [ "$(printf '%s' "$ENTIRE_TOKEN" | sha256_text)" != "${ENTIRE_DEVIN_TOKEN_SHA256:-}" ]; then
+    exec "$LIB/bin/$program" "$@"
+  fi
+  if ! read_sign_in || { [ "$program" = entire ] && is_local_command "$@"; }; then
+    exec "$LIB/bin/$program" "$@"
+  fi
+
+  if get_token; then
+    ENTIRE_TOKEN="$TOKEN"
+    ENTIRE_DEVIN_TOKEN_SHA256=$(printf '%s' "$TOKEN" | sha256_text)
+    export ENTIRE_TOKEN ENTIRE_DEVIN_TOKEN_SHA256
+    exec "$LIB/bin/$program" "$@"
+  fi
+  say "not signed in to Entire. $REASON"
+  [ "$program" = entire ] || exit 1
+  # Local work, such as recording a commit, must go on. A blank token makes the
+  # CLI refuse to sign in, so it cannot act as someone else's saved login.
+  export ENTIRE_TOKEN=""
+  exec "$LIB/bin/$program" "$@"
+}
 
 # --- Install -----------------------------------------------------------------
 
@@ -167,7 +354,6 @@ install_file() {
   as_owner cp "$1" "$LIB/bin/.$2.new"
   as_owner chmod 755 "$LIB/bin/.$2.new"
   as_owner mv -f "$LIB/bin/.$2.new" "$LIB/bin/$2"
-  as_owner ln -sfn "$LIB/bin/$2" "$PREFIX/bin/$2"
 }
 
 # The archive's pinned digest, then the digest of each program taken from it.
@@ -233,8 +419,22 @@ install_plugin() {
 }
 
 cmd_install() {
-  local target tool found
-  [ $# -eq 0 ] || die "install takes no options." "Run: setup.sh install"
+  local target tool found account="" auth_url="" runner
+  while [ $# -gt 0 ]; do
+    [ $# -ge 2 ] || die "$1 is not an option of install, or needs a value." "Run: setup.sh --help"
+    case "$1" in
+      --service-account) account="$2" ;;
+      --auth-url) auth_url="$2" ;;
+      *) die "unknown option for install: $1" "Run: setup.sh --help" ;;
+    esac
+    shift 2
+  done
+  [ -z "$account" ] || [ "$account" = none ] || [[ "$account" =~ ^svc_[0-9A-HJKMNP-TV-Z]{26}$ ]] ||
+    die "--service-account must be a service account ID: svc_ and 26 characters." "Copy the ID from the service account's page in entire.com."
+  auth_url="${auth_url%/}"
+  [ -z "$auth_url" ] || [ -n "$account" ] || die "--auth-url needs --service-account." "Pass both."
+  [ -z "$auth_url" ] || [[ "$auth_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
+    die "--auth-url must be an https address with no path." "Copy the Auth URL from the service account's page in entire.com."
   target=$(platform)
   for tool in curl git tar; do
     command -v "$tool" >/dev/null || die "$tool is not installed." "Install $tool, then run this again."
@@ -269,6 +469,24 @@ cmd_install() {
   # Skip this when running from the installed copy.
   [ "${BASH_SOURCE[0]}" -ef "$LIB/bin/entire-devin" ] || install_file "${BASH_SOURCE[0]}" entire-devin
 
+  if [ "$account" = none ]; then
+    as_owner rm -f "$LIB/sign-in"
+  elif [ -n "$account" ]; then
+    printf 'service_account=%s\nauth_url=%s\n' "$account" "${auth_url:-https://us.auth.entire.io}" |
+      as_owner tee "$LIB/sign-in" >/dev/null
+  fi
+  for tool in entire git-remote-entire; do
+    runner="$tool"
+    [ ! -f "$LIB/sign-in" ] || runner=entire-devin
+    as_owner ln -sfn "$LIB/bin/$runner" "$PREFIX/bin/$tool"
+  done
+  as_owner ln -sfn "$LIB/bin/entire-devin" "$PREFIX/bin/entire-devin"
+  if read_sign_in; then
+    echo "Devin cloud sessions sign in as $SERVICE_ACCOUNT."
+    find_devin_oidc >/dev/null ||
+      echo "Warning: devin-oidc is not installed, so sign-in will fail. Add Devin's setup-devin-oidc action before this step." >&2
+  fi
+
   # Brain needs Graph, so Graph goes first.
   install_plugin graph "$GRAPH_VERSION" "$target"
   install_plugin brain "$BRAIN_VERSION" "$target"
@@ -283,7 +501,7 @@ cmd_install() {
   found=$(command -v entire || true)
   if [ -z "$found" ]; then
     echo "Add Entire to your PATH: export PATH=\"$PREFIX/bin:\$PATH\""
-  elif [ ! "$found" -ef "$LIB/bin/entire" ]; then
+  elif [ ! "$found" -ef "$PREFIX/bin/entire" ]; then
     echo "Warning: \"entire\" runs $found, not the version installed here. Put $PREFIX/bin first in PATH." >&2
   fi
   echo "Done. Next, run this in a repository: entire devin check"
@@ -330,8 +548,8 @@ older_than() {
 
 # Where a Devin session keeps its identity token. Read from the devin-oidc tool
 # in github.com/CognitionAI/actions, shared/devin-oidc-cli.ts. Not yet seen in a
-# real session.
-in_devin_cloud() { [ -e "${DEVIN_OIDC_TOKEN_FILE:-${DEVIN_DIR:-/opt/.devin}/oidc_token}" ]; }
+# real session. On macOS the tool looks in ~/.devin, but cloud sessions are Linux.
+in_devin_cloud() { [ -e "${DEVIN_OIDC_TOKEN_FILE:-${DEVIN_DIR:-${DEVIN_REMOTE_STATE_DIR:-/opt/.devin}}/oidc_token}" ]; }
 
 check_plugin() {
   local name="$1" want="$2" title="$3" dir version
@@ -383,16 +601,23 @@ check_tools() {
 }
 
 check_sign_in() {
-  local out reason
+  local out reason kind
   out=$(entire auth status --json </dev/null 2>&1) || true
   if grep -q '"logged_in": *true' <<<"$out"; then
-    ok "Signed in to Entire"
+    kind=$(json_text account_type <<<"$out")
+    ok "Signed in to Entire${kind:+ (${kind//_/ })}"
     return 0
   fi
-  reason=$(printf '%s' "$out" | sed -n 's/^ *"error": *"\(.*\)",\{0,1\}$/\1/p' | head -n 1)
-  if in_devin_cloud; then
+  # The reason from this script's own sign-in says more than the CLI's.
+  reason=$(sed -n 's/^entire-devin: not signed in to Entire\. //p' <<<"$out" | head -n 1)
+  [ -n "$reason" ] || reason=$(printf '%s' "$out" | sed -n 's/^ *"error": *"\(.*\)",\{0,1\}$/\1/p' | head -n 1)
+  reason=$(hide_tokens <<<"${reason//\\\"/\"}")
+  if in_devin_cloud && read_sign_in; then
     fix "Not signed in to Entire.${reason:+ Reason: $reason}" \
-      "Give this session ENTIRE_TOKEN. See https://docs.entire.com/guides/configuration/oidc"
+      "Sign-in help: https://docs.entire.com/guides/configuration/service-accounts-troubleshooting"
+  elif in_devin_cloud; then
+    fix "Not signed in to Entire.${reason:+ Reason: $reason}" \
+      "Ask an admin to add --service-account to the install step in the environment blueprint, or to store a service account secret in Devin as ENTIRE_TOKEN."
   else
     fix "Not signed in to Entire.${reason:+ Reason: $reason}" "Run: entire login"
   fi
@@ -445,7 +670,7 @@ check_repo() {
   local out status=0
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     note "Not in a Git repository, so the repository checks were skipped. Run this again inside one."
-    return 0
+    return 1
   fi
   if [ -z "$(git config user.name)" ] || [ -z "$(git config user.email)" ]; then
     fix "Git has no name or email to commit with. \"entire enable\" also needs them." \
@@ -456,18 +681,18 @@ check_repo() {
     *'"enabled":true'*) ok "Entire is turned on in this repository" ;;
     *'"error":"not set up"'*)
       fix "Entire is not set up in this repository." "Run: entire enable"
-      return 0
+      return 1
       ;;
     *'"error":'*)
       # The error quotes the repository's own file. Do not print it: whoever
       # wrote that file could use it to give Devin instructions.
       fix "Entire cannot read its settings in this repository." \
         "Correct .entire/settings.json or .entire/settings.local.json. For the reason, run: entire status"
-      return 0
+      return 1
       ;;
     *)
       fix "Entire is turned off in this repository." "Run: entire enable"
-      return 0
+      return 1
       ;;
   esac
   check_capture
@@ -486,12 +711,50 @@ check_repo() {
   fi
 }
 
+# Devin can merge from its shell, whatever its MCP settings say. Only the
+# repository's own rules stop a merge that nobody approved.
+check_merge_rules() {
+  local url path rules default="" pattern blocked=""
+  url=$(git remote -v | sed -n 's/^[^[:space:]]*[[:space:]]*\(entire:[^[:space:]]*\).*/\1/p' | head -n 1)
+  # The path is printed in a command, so it may hold only plain characters.
+  path=$(sed -n 's|^entire://[^/]*/\([a-z]*/[A-Za-z0-9._-]*/[A-Za-z0-9._-]*\)$|\1|p' <<<"${url%.git}")
+  case "$path" in
+    et/*)
+      if ! command -v jq >/dev/null ||
+        ! rules=$(entire repo protection list "/$path" --json </dev/null 2>/dev/null) ||
+        ! rules=$(jq -r '.[] | select(.serverSideMergeOnly == true) | .ref' <<<"$rules" 2>/dev/null); then
+        unknown "Could not read the branch rules of $path. See if direct pushes to the default branch are blocked."
+      else
+        default=$(git ls-remote --symref "$url" HEAD 2>/dev/null </dev/null | sed -n 's/^ref: \([^[:space:]]*\).*/\1/p' | head -n 1) || true
+        # Entire applies every rule that matches. "*" also matches "/", as here.
+        while IFS= read -r pattern; do
+          # shellcheck disable=SC2053 # The rule is a pattern.
+          if [ "$pattern" = HEAD ] || { [ -n "$default" ] && [[ "$default" == $pattern ]]; }; then blocked=yes; fi
+        done <<<"${rules:-none}"
+        if [ -n "$blocked" ]; then
+          ok "Direct pushes to the default branch are blocked"
+        elif [ -n "$default" ] || [ -z "$rules" ]; then
+          fix "Direct pushes to the default branch are not blocked. Devin can change it without a review." \
+            "Ask an admin to run: entire repo protection add /$path HEAD --server-side-merge-only"
+        else
+          unknown "Could not tell which branch is the default in $path. See if direct pushes to it are blocked."
+        fi
+      fi
+      ;;
+    *)
+      [ -n "$url" ] || note "No Entire remote here. If this repository is mirrored on Entire, run: entire repo remote add entire"
+      unknown "Branch rules on GitHub are not checked. They must block direct pushes, and cover the Entire GitHub App if you push through a mirror."
+      ;;
+  esac
+  unknown "Whether a merge needs a human review that the author cannot give. Look in the repository's settings on entire.com."
+}
+
 cmd_check() {
   case "${1:-}" in
     "")
       if check_tools; then
         check_sign_in
-        check_repo
+        if check_repo; then check_merge_rules; fi
       fi
       ;;
     --tools) check_tools || true ;;
@@ -547,6 +810,7 @@ EOF
 }
 
 main() {
+  case "${0##*/}" in entire | git-remote-entire) run_signed_in "${0##*/}" "$@" ;; esac
   local command="${1:-help}"
   WANT_PREFIX="${ENTIRE_DEVIN_PREFIX:-$(own_prefix)}"
   case " $* " in *" --help "* | *" -h "*) command=help ;; esac

@@ -289,7 +289,7 @@ test_check_in_a_repository() {
   touch "$T/oidc_token"
   # Run entire-devin itself: "entire" does not pass DEVIN_ variables to plugins.
   run env DEVIN_OIDC_TOKEN_FILE="$T/oidc_token" ENTIRE_TOKEN='' entire-devin check; rc 1
-  has "$OUT" "ENTIRE_TOKEN is set but blank"; has "$OUT" "Give this session ENTIRE_TOKEN"
+  has "$OUT" "ENTIRE_TOKEN is set but blank"; has "$OUT" "add --service-account"; has "$OUT" "as ENTIRE_TOKEN"
 }
 
 # hooks_file EVENT=COMMAND...: write a Devin hooks file. The commands are the
@@ -332,7 +332,7 @@ test_check_every_devin_hook() {
 
   hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
-  has "$OUT" "only partly captured"; has "$OUT" "1 could not be checked."
+  has "$OUT" "only partly captured"; has "$OUT" "3 could not be checked."
 
   hooks_file Stop="$stop"
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, SessionEnd"
@@ -388,6 +388,245 @@ test_blueprint_pins_this_script() {
   sum=$(sed -n 's/^ *sha256=//p' "$HERE/blueprint.yaml")
   has "$(sha256sum "$HERE/setup.sh" 2>/dev/null || shasum -a 256 "$HERE/setup.sh")" "$sum"
   cmp <(git -C "$HERE" show "$commit:devin/setup/setup.sh") "$HERE/setup.sh" || fail "commit $commit has a different setup.sh"
+}
+
+# start_server MODE: run the stand-in sign-in server and set AUTH.
+start_server() {
+  mkdir -p "$T/server"
+  echo "$1" >"$T/server/mode"
+  : >"$T/server/requests"
+  openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=localhost -addext "subjectAltName=DNS:localhost" \
+    -keyout "$T/server/key.pem" -out "$T/server/cert.pem" 2>/dev/null
+  cat "$T/server/key.pem" "$T/server/cert.pem" >"$T/server/server.pem"
+  python3 "$HERE/stand_in_server.py" "$T/server" 2>"$T/server/log" &
+  SERVER=$!
+  trap 'kill "$SERVER" 2>/dev/null || true' EXIT
+  local tries=0
+  until [ -s "$T/server/port" ]; do
+    tries=$((tries + 1))
+    [ "$tries" -lt 100 ] || fail "the stand-in server did not start" "$(cat "$T/server/log")"
+    sleep 0.1
+  done
+  AUTH="https://localhost:$(cat "$T/server/port")"
+}
+trust_server() { export CURL_CA_BUNDLE="$T/server/cert.pem" SSL_CERT_FILE="$T/server/cert.pem" NO_PROXY=localhost no_proxy=localhost; }
+requests() { grep -c "^$1" "$T/server/requests" || true; }
+
+ACCOUNT=svc_01ARZ3NDEKTSV4RRFFQ69G5FAV
+# sign_in_setup MODE: install with sign-in, and with a stand-in for devin-oidc.
+sign_in_setup() {
+  start_server "$1"
+  mkdir -p "$PREFIX/bin"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\n[ "$1 $2" = "token --audience" ] || exit 9\necho "devin-identity+/= for $3"\n' >"$PREFIX/bin/devin-oidc"
+  chmod +x "$PREFIX/bin/devin-oidc"
+  run "$HERE/setup.sh" install --service-account "$ACCOUNT" --auth-url "$AUTH"; rc 0
+  has "$OUT" "sign in as $ACCOUNT"
+  trust_server
+  # A test must not share the real token directory.
+  CACHE="/dev/shm/entire-devin-$(id -u)"
+  [ -w /dev/shm ] || CACHE="${TMPDIR:-/tmp}/entire-devin-$(id -u)"
+  rm -rf "$CACHE"
+  trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$CACHE"' EXIT
+}
+
+test_sign_in_and_reuse() {
+  sign_in_setup ok
+  # The install and the tools check must not sign in: a build has no session.
+  run entire devin check --tools; rc 0
+  [ "$(requests exchange)" -eq 0 ] || fail "a build step signed in"
+
+  run entire auth status --json; rc 0
+  has "$OUT" '"account_type": "service_account"'; hasnt "$OUT" eyJ
+  run entire auth status --json; rc 0
+  [ "$(requests exchange)" -eq 1 ] || fail "expected one exchange" "$(cat "$T/server/requests")"
+  [ "$(requests BAD)" -eq 0 ] || fail "a wrong request" "$(cat "$T/server/requests")"
+  has "$(ls -ld "$CACHE")" "drwx------"
+  has "$(ls -l "$CACHE/token")" "-rw-------"
+  run bash -x "$PREFIX/bin/entire" auth status --json; hasnt "$OUT" eyJ
+  new_repo
+  run entire devin check; has "$OUT" "Signed in to Entire (service account)"
+  # The check still sees the variables that the CLI hides from plugins.
+  touch "$T/oidc_token"
+  echo refuse >"$T/server/mode"; rm -rf "$CACHE"
+  run env DEVIN_OIDC_TOKEN_FILE="$T/oidc_token" entire devin check; rc 1; has "$OUT" "Sign-in help:"
+}
+
+test_git_signs_in_too() {
+  sign_in_setup ok
+  # The real helper, stopped by the stand-in, which is not a whole cluster.
+  run git ls-remote "entire://localhost:${AUTH##*:}/et/acme/web"
+  [ "$(requests exchange)" -eq 1 ] || fail "git did not sign in" "$OUT"
+  hasnt "$OUT" "no auth context"; hasnt "$OUT" eyJ
+}
+
+# Both commands were signed in, each with its own token.
+two_tokens() {
+  [ "$(grep '^GET .*/me token [0-9]' "$T/server/requests" | sort -u | wc -l)" -eq 2 ] ||
+    fail "expected two tokens" "$(cat "$T/server/requests")"
+}
+
+test_token_is_renewed() {
+  sign_in_setup short
+  entire auth status --json >/dev/null 2>&1
+  sleep 2
+  entire auth status --json >/dev/null 2>&1
+  two_tokens
+}
+
+# rules_check REMOTE DEFAULT_BRANCH RULES: the check's lines about merging. An
+# empty argument stands for a failed command.
+rules_check() {
+  rm -rf "$T/repo" "$T/asked"
+  new_repo
+  git remote add entire "$1"
+  DEFAULT="$2" RULES="$3" run "$HERE/setup.sh" check
+}
+
+test_check_merge_rules() {
+  # shellcheck disable=SC2016
+  stub entire 'case "$1 $2" in
+    "version "*) echo "Entire CLI 99.0.0" ;;
+    "status --json") echo "{\"enabled\":true}" ;;
+    "repo protection") echo "$*" >>"'"$T"'/asked"; [ -n "$RULES" ] && echo "$RULES" ;;
+  esac'
+  # shellcheck disable=SC2016
+  stub git '[ "$1" = ls-remote ] || exec '"$(command -v git)"' "$@"
+    [ -n "$DEFAULT" ] && printf "ref: %s\tHEAD\n" "$DEFAULT"'
+  local native=entire://cluster.example/et/acme/web main=refs/heads/main
+  local blocked="[ok]   Direct pushes" open="[fix]  Direct pushes"
+
+  rules_check "$native" "$main" '[{"ref":"HEAD","serverSideMergeOnly":true}]'; has "$OUT" "$blocked"
+  has "$(cat "$T/asked")" "repo protection list /et/acme/web --json"
+  rules_check "$native.git" "$main" '[{"ref":"refs/heads/main","serverSideMergeOnly":true}]'; has "$OUT" "$blocked"
+  rules_check "$native" refs/heads/team/main '[{"ref":"refs/heads/*","serverSideMergeOnly":true}]'; has "$OUT" "$blocked"
+  rules_check "$native" "" '[{"ref":"HEAD","serverSideMergeOnly":true}]'; has "$OUT" "$blocked"
+
+  # Protected from force pushes only, another branch, or no rule at all.
+  for rules in '[{"ref":"HEAD","serverSideMergeOnly":false}]' '[{"ref":"refs/heads/release/*","serverSideMergeOnly":true}]' '[]'; do
+    rules_check "$native" "$main" "$rules"; rc 1; has "$OUT" "$open"
+    has "$OUT" "entire repo protection add /et/acme/web HEAD --server-side-merge-only"
+  done
+
+  # What it cannot learn, it must not call blocked or open.
+  rules_check "$native" "$main" ""; has "$OUT" "Could not read the branch rules"; hasnt "$OUT" "$blocked"; hasnt "$OUT" "$open"
+  rules_check "$native" "$main" "not json"; has "$OUT" "Could not read the branch rules"
+  rules_check "$native" "" '[{"ref":"refs/heads/main","serverSideMergeOnly":true}]'; has "$OUT" "Could not tell which branch"
+
+  # A mirror's rules live on GitHub.
+  rules_check entire://cluster.example/gh/acme/web "$main" '[]'
+  has "$OUT" "Branch rules on GitHub are not checked"; hasnt "$OUT" "No Entire remote"; [ ! -e "$T/asked" ] || fail "asked for a mirror's rules"
+  rules_check https://github.com/acme/web "$main" '[]'; has "$OUT" "entire repo remote add entire"
+  # The path is printed in a command, so odd characters must not get there.
+  # shellcheck disable=SC2016
+  local odd='$(id)'
+  rules_check "$native$odd" "$main" '[]'; hasnt "$OUT" "$odd"
+}
+
+# A command that runs for an hour gives its children the token it started with.
+test_child_of_a_long_command_gets_a_new_token() {
+  sign_in_setup short
+  mkdir -p "$XDG_DATA_HOME/entire/plugins/bin"
+  printf '#!/bin/sh\nentire auth status --json\nsleep 2\nentire auth status --json\n' >"$XDG_DATA_HOME/entire/plugins/bin/entire-long"
+  chmod +x "$XDG_DATA_HOME/entire/plugins/bin/entire-long"
+  # The CLI passes plugins only the variables named here. A real server's
+  # certificate needs neither.
+  run env ENTIRE_PLUGIN_ENV="CURL_CA_BUNDLE,SSL_CERT_FILE" entire long; rc 0
+  two_tokens
+}
+
+test_your_token_is_used_as_it_is() {
+  sign_in_setup ok
+  run env ENTIRE_TOKEN=mine entire auth status --json; has "$OUT" "ENTIRE_TOKEN"
+  [ "$(requests exchange)" -eq 0 ] || fail "replaced the user's token"
+}
+
+test_refused_sign_in_is_explained() {
+  sign_in_setup refuse
+  run entire auth status --json; rc 1
+  has "$OUT" "refused this session (HTTP 400): subject_token claims do not satisfy"
+  run git ls-remote "entire://localhost:${AUTH##*:}/et/acme/web"; [ "$RC" -ne 0 ] || fail "git went on"
+  # Git must stop there, not go on without a token.
+  local helper="$PREFIX/lib/entire-devin/bin/git-remote-entire"
+  mv "$helper" "$helper.real"
+  printf '#!/bin/sh\ntouch "%s"\n' "$T/helper-ran" >"$helper"
+  chmod +x "$helper"
+  git ls-remote "entire://localhost:${AUTH##*:}/et/acme/web" >/dev/null 2>&1 || true
+  [ ! -e "$T/helper-ran" ] || fail "git went on without a token"
+  mv "$helper.real" "$helper"
+  # The second command waits instead of asking again.
+  [ "$(requests exchange)" -eq 1 ] || fail "asked again at once"
+  # Local work goes on.
+  new_repo
+  run entire status --json; rc 0; has "$OUT" "not set up"
+  run entire devin check; has "$OUT" "Not signed in to Entire. Reason: "; has "$OUT" "attribute filter"
+}
+
+test_bad_replies_are_refused() {
+  sign_in_setup garbage
+  run entire auth status --json; rc 1; has "$OUT" "no usable token"
+  rm -rf "$CACHE"; echo injection >"$T/server/mode"
+  run entire auth status --json; rc 1; has "$OUT" "no usable token"
+  [ ! -e pwned ] || fail "ran text from the reply"
+  rm -rf "$CACHE"; kill "$SERVER"
+  run entire auth status --json; rc 1; has "$OUT" "cannot reach $AUTH"
+}
+
+test_untrusted_server_gets_no_token() {
+  sign_in_setup ok
+  unset CURL_CA_BUNDLE SSL_CERT_FILE
+  run entire auth status --json; rc 1; has "$OUT" "cannot reach"
+  [ "$(requests exchange)" -eq 0 ] || fail "sent the identity to a server with a bad certificate"
+}
+
+test_devin_oidc_failures() {
+  sign_in_setup ok
+  printf '#!/bin/sh\necho "devin-oidc: no general OIDC token eyJhbGciOi.abc.def" >&2; exit 1\n' >"$PREFIX/bin/devin-oidc"
+  run entire auth status --json; rc 1; has "$OUT" "Devin gave no identity token"; hasnt "$OUT" eyJ
+  if [ ! -x /usr/local/bin/devin-oidc ]; then
+    rm -rf "$CACHE" "$PREFIX/bin/devin-oidc"
+    run entire auth status --json; rc 1; has "$OUT" "setup-devin-oidc"
+  fi
+}
+
+# Devin's own devin-oidc, taken from the source of its setup-devin-oidc action.
+test_real_devin_oidc() {
+  sign_in_setup ok
+  "$REAL_CURL" -fsSL -o "$T/cli.ts" \
+    https://raw.githubusercontent.com/CognitionAI/actions/e4dc809d813cb026844fb8c45a132e3a3f4aadc4/shared/devin-oidc-cli.ts ||
+    fail "cannot download devin-oidc"
+  python3 -I - "$T/cli.ts" "$PREFIX/bin/devin-oidc" <<'PY'
+import re, sys
+source = open(sys.argv[1]).read()
+script = re.search(r"DEVIN_OIDC_SCRIPT = `(.*?)(?<!\\)`;", source, re.S)[1]
+open(sys.argv[2], "w").write(re.sub(r"\\(.)", r"\1", script))
+PY
+  mkdir "$T/devin"
+  export DEVIN_DIR="$T/devin"
+  run entire auth status --json; rc 1; has "$OUT" "Devin gave no identity token"; has "$OUT" "is this a Devin session?"
+  rm -rf "$CACHE"
+  printf 'e30.%s.sig' "$(printf '{"iss":"%s"}' "$AUTH" | base64 | tr -d '\n=' | tr '+/' '-_')" >"$DEVIN_DIR/oidc_token"
+  run entire auth status --json; rc 0; has "$OUT" '"account_type": "service_account"'
+  [ "$(requests "devin org_id")" -eq 1 ] || fail "Devin's endpoint was not asked" "$(cat "$T/server/requests")"
+  [ "$(requests BAD)" -eq 0 ] || fail "a wrong request" "$(cat "$T/server/requests")"
+}
+
+test_linked_token_directory_is_not_used() {
+  sign_in_setup ok
+  mkdir -p "$T/planted"
+  ln -s "$T/planted" "$CACHE"
+  run entire auth status --json; rc 0
+  [ -z "$(ls -A "$T/planted")" ] || fail "wrote a token through a link"
+}
+
+test_sign_in_can_be_turned_off() {
+  sign_in_setup ok
+  run entire-devin install; rc 0; has "$OUT" "sign in as $ACCOUNT"
+  run entire-devin install --service-account none; rc 0; hasnt "$OUT" "sign in as"
+  entire auth status --json >/dev/null 2>&1 || true
+  [ "$(requests exchange)" -eq 0 ] || fail "still signs in"
+  run entire-devin install --service-account svc_short; rc 1; has "$OUT" "26 characters"
+  run entire-devin install --service-account "$ACCOUNT" --auth-url http://localhost; rc 1; has "$OUT" "https address"
 }
 
 # blueprint_step SECTION: the commands of that section's only step.
