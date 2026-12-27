@@ -310,6 +310,20 @@ Copilot auto-discovers skills from `.copilot/skills/`.
 </details>
 
 <details>
+<summary>Devin (preview)</summary>
+
+```bash
+devin plugins install entireio/skills
+devin mcp login entire
+```
+
+This adds the skills, a short rule about when to use Entire, and Entire's MCP
+server. It has not been tested in a signed-in Devin yet. See
+[devin/README.md](devin/README.md) for settings and limits.
+
+</details>
+
+<details>
 <summary>Gemini CLI</summary>
 
 ```bash

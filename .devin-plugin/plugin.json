@@ -1,0 +1,15 @@
+{
+  "name": "entire",
+  "version": "0.8.0",
+  "description": "Search past agent sessions, explain why code exists, and work with trails and reviews on Entire",
+  "author": {
+    "name": "Entire Inc"
+  },
+  "homepage": "https://github.com/entireio/skills",
+  "repository": "https://github.com/entireio/skills",
+  "license": "MIT",
+  "keywords": ["entire", "skills", "handoff", "what-happened", "agent-workflows", "plugins"],
+  "skills": "skills",
+  "rules": ["devin/rules/entire.md"],
+  "mcpServers": { "paths": ["devin/mcp.json"], "exclusive": true }
+}
