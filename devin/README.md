@@ -56,11 +56,14 @@ The plugin runs `entire hooks devin` when a session starts or ends, before and
 after each turn, and after every tool call. That records a session only if:
 
 - Entire is enabled in the repository
-- `external_agents` is `true` in its Entire settings
+- `external_agents` is `true` in its `.entire/settings.local.json`. Git doesn't
+  track that file, so run `entire enable --agent devin` once in every clone,
+  including each new cloud machine's
 - the capture agent `entire-agent-devin` is on `PATH`. It has no release yet
 
-Otherwise nothing is written. Recorded sessions go where the repository's other
-sessions go: Entire pushes them with your code unless
+Otherwise nothing is recorded, though Entire may add to its own log in
+`.entire/logs/`. Recorded sessions go where the repository's other sessions go:
+Entire pushes them with your code unless
 [you turn that off](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local). A
 repository can also have these hooks from `entire enable`. Having both records a
 prompt once.
@@ -84,8 +87,9 @@ The hook shows what Brain already has. It doesn't build or refresh Brain, use th
 network, or call a model. Brain does note on disk which memories it showed. The
 hook never blocks Devin: if Brain is missing, too old or broken, Devin sees
 nothing. If Brain once takes more than 3 seconds, reminders stay off for the rest
-of that session. The hook needs `python3`, stays silent if `PATH` has a relative
-entry, and doesn't run an `entire` that is inside the repository.
+of that session. The hook works on Linux and macOS and needs `python3`. It stays
+silent if `PATH` has a relative entry, and doesn't run an `entire` that is inside
+the repository.
 
 Set `ENTIRE_BRAIN_REMINDERS=off` to turn the reminders off.
 
