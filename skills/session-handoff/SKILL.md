@@ -55,6 +55,8 @@ If filtering still leaves zero entries (truly nothing in the list, even self), p
 
 ### Step 3: Stream the raw transcript
 
+If the session id contains anything other than letters, digits, `.`, `_` and `-`, stop and tell the user, because it goes into the shell commands below.
+
 ```bash
 entire session info <session_id> --transcript > /tmp/handoff-<session_id>.jsonl
 ```

@@ -10,7 +10,8 @@ The Devin plugin adds three things:
 The manifest is [`.devin-plugin/plugin.json`](../.devin-plugin/plugin.json).
 Most skills run the [Entire CLI](https://docs.entire.com/installation), so
 install version 0.14.1 or later on the machine Devin works on. Older versions
-can't turn auto-merge off when Devin creates a trail.
+can't turn auto-merge off when Devin creates a trail. [`setup/`](setup) installs
+the CLI, Graph and Brain, and checks the setup.
 
 ## Install
 

@@ -99,7 +99,7 @@ node -e 'for (const f of ["package.json","gemini-extension.json",".codex-plugin/
 
 If you changed a skill or the Devin files, run the tests. They check the Devin
 manifest, and that every `entire` command and flag in the skills exists. The
-second file needs the Entire CLI with the Graph and Brain plugins installed:
+second file needs the tools that `devin/setup/setup.sh install` installs:
 
 ```bash
 node --test tests/devin-plugin.test.mjs
