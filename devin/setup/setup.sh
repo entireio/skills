@@ -170,10 +170,12 @@ install_file() {
   as_owner ln -sfn "$LIB/bin/$2" "$PREFIX/bin/$2"
 }
 
+# The archive's pinned digest, then the digest of each program taken from it.
+cli_record() { printf '%s\n' "$(digest "cli_$1")" "$(sha256 "$LIB/bin/entire")" "$(sha256 "$LIB/bin/git-remote-entire")"; }
+
 installed_cli_is_current() {
-  [ "$(cat "$LIB/cli.sha256" 2>/dev/null)" = "$(digest "cli_$1")" ] &&
-    [ -x "$LIB/bin/git-remote-entire" ] &&
-    [ "$(cli_version "$LIB/bin/entire")" = "$CLI_VERSION" ]
+  [ -x "$LIB/bin/entire" ] && [ -x "$LIB/bin/git-remote-entire" ] &&
+    [ "$(cat "$LIB/cli.sha256" 2>/dev/null)" = "$(cli_record "$1")" ]
 }
 
 cli_version() { "$1" version 2>/dev/null | sed -n 's/^Entire CLI \([^ ]*\).*/\1/p' | head -n 1; }
@@ -261,7 +263,7 @@ cmd_install() {
     install_file "$TMP/git-remote-entire" git-remote-entire
     [ "$(cli_version "$LIB/bin/entire")" = "$CLI_VERSION" ] ||
       die "the Entire CLI was installed but does not run." "Run: $LIB/bin/entire version"
-    digest "cli_$target" | as_owner tee "$LIB/cli.sha256" >/dev/null
+    cli_record "$target" | as_owner tee "$LIB/cli.sha256" >/dev/null
     echo "Installed Entire CLI $CLI_VERSION."
   fi
   # Skip this when running from the installed copy.
@@ -275,7 +277,7 @@ cmd_install() {
   if [ -n "${ENVRC:-}" ]; then
     # An update would replace the pinned version.
     add_env_line 'export ENTIRE_NO_AUTO_UPDATE=1'
-    case "$PREFIX" in /usr/local | /usr) ;; *) add_env_line "export PATH=\"$PREFIX/bin:\$PATH\"" ;; esac
+    case "$PREFIX" in /usr/local | /usr) ;; *) add_env_line "export PATH=$(printf '%q' "$PREFIX/bin"):\"\$PATH\"" ;; esac
   fi
 
   found=$(command -v entire || true)
@@ -299,14 +301,18 @@ add_env_line() { grep -qxF "$1" "$ENVRC" 2>/dev/null || echo "$1" >>"$ENVRC"; }
 # --- Check -------------------------------------------------------------------
 
 FIXES=0
+UNKNOWNS=0
 ok() { echo "[ok]   $1"; }
 note() { echo "[note] $1"; }
+unknown() {
+  UNKNOWNS=$((UNKNOWNS + 1))
+  echo "[?]    $1"
+}
 fix() {
   FIXES=$((FIXES + 1))
   echo "[fix]  $1"
   echo "       $2"
 }
-indent() { sed 's/^/         /'; }
 
 # older_than A B: true when A is a lower x.y.z version than B.
 older_than() {
@@ -322,13 +328,16 @@ older_than() {
   return 1
 }
 
+# Where a Devin session keeps its identity token. Read from the devin-oidc tool
+# in github.com/CognitionAI/actions, shared/devin-oidc-cli.ts. Not yet seen in a
+# real session.
 in_devin_cloud() { [ -e "${DEVIN_OIDC_TOKEN_FILE:-${DEVIN_DIR:-/opt/.devin}/oidc_token}" ]; }
 
 check_plugin() {
   local name="$1" want="$2" title="$3" dir version
   dir=$(plugin_dir entire)
   if [ ! -x "$dir/bin/entire-$name" ]; then
-    fix "$title is not installed." "Run: entire plugin install $name --yes"
+    fix "$title is not installed." "Run: entire plugin install $name --yes --pin v$want"
     return 0
   fi
   version=$(plugin_field "$dir" "$name" tag)
@@ -343,7 +352,7 @@ check_plugin() {
 }
 
 check_tools() {
-  local version out
+  local version
   if ! command -v entire >/dev/null; then
     fix "The Entire CLI is not on PATH." "Run the install step of this script, or see https://docs.entire.com/installation"
     return 1
@@ -355,6 +364,8 @@ check_tools() {
   elif older_than "$version" "$CLI_VERSION"; then
     fix "Entire CLI $version is older than $CLI_VERSION, the version this setup was tested with." \
       "Update it: https://docs.entire.com/installation"
+  elif find_install && [ "$(command -v entire)" -ef "$PREFIX/bin/entire" ] && ! installed_cli_is_current "$(platform)"; then
+    fix "The Entire CLI has changed since it was installed." "Run: \"$PREFIX/bin/entire-devin\" install"
   else
     ok "Entire CLI $version"
   fi
@@ -367,10 +378,8 @@ check_tools() {
 
   check_plugin graph "$GRAPH_VERSION" Graph
   check_plugin brain "$BRAIN_VERSION" Brain
-  if ! out=$(entire plugin doctor </dev/null 2>&1); then
-    fix "entire plugin doctor found a problem:" "Follow its advice below."
-    printf '%s\n' "$out" | indent
-  fi
+  entire plugin doctor </dev/null >/dev/null 2>&1 ||
+    fix "entire plugin doctor found a problem." "To read it, run: entire plugin doctor"
 }
 
 check_sign_in() {
@@ -390,36 +399,44 @@ check_sign_in() {
 }
 
 check_capture() {
-  local agents missing
+  local agents missing file
+  file="$(git rev-parse --show-toplevel)/.devin/hooks.v1.json"
   agents=$(entire agent list </dev/null 2>/dev/null) || true
   if ! command -v entire-agent-devin >/dev/null; then
     fix "The Devin capture agent, entire-agent-devin, is not on PATH. Devin sessions are not captured." \
       "There is no released version to install yet. Watch https://github.com/entireio/external-agents"
-  elif ! grep -Eq '✓ +devin( |$)' <<<"$agents"; then
+  elif [ ! -e "$file" ]; then
     fix "Devin capture is installed but not turned on here. Devin sessions are not captured." "Run: entire enable --agent devin"
   elif ! command -v jq >/dev/null; then
     fix "jq is not installed, so the Devin hooks were not checked." "Install jq, then run this again."
-  elif ! missing=$(missing_devin_hooks 2>/dev/null); then
-    fix ".devin/hooks.v1.json is missing or is not valid JSON. Devin sessions are not captured." "Correct the file, then run: entire enable --agent devin --force"
+  # "entire agent list" leaves the agent out if it cannot read its hooks file.
+  # "entire enable" fails on such a file too, so the file comes first.
+  elif ! missing=$(missing_devin_hooks "$file" 2>/dev/null) || ! grep -Eq '^[ ✓]*devin( |$)' <<<"$agents"; then
+    fix ".devin/hooks.v1.json cannot be read as a hooks file. Devin sessions are not captured." \
+      "Correct the file or move it away. Then run: entire enable --agent devin"
+  elif ! grep -Eq '✓ +devin( |$)' <<<"$agents"; then
+    fix "Devin capture is installed but not turned on here. Devin sessions are not captured." "Run: entire enable --agent devin"
   elif [ -n "$missing" ]; then
     fix "Devin capture is incomplete. No Entire hook runs on: $missing" "Run: entire enable --agent devin --force"
   else
-    ok "Devin capture is turned on"
+    ok "Entire's Devin hooks are in place"
+    unknown "This check cannot tell yet if a session was only partly captured."
   fi
 }
 
-# Prints each event that entire-agent-devin needs and that has no working hook.
-# A mention in a comment, or in the wrong event, does not count.
+# Prints each event that has no Entire hook. Only the exact entry that
+# entire-agent-devin installs counts, because a command that only looks like it
+# captures nothing. Keep this the same as hookCommand in that agent's hooks.go.
 missing_devin_hooks() {
   jq -er '
     . as $file
     | {SessionStart: "session-start", UserPromptSubmit: "user-prompt-submit", Stop: "stop", SessionEnd: "session-end"}
     | [to_entries[] | . as $want
-        | select([$file[$want.key][]?.hooks[]? | select(.type == "command") | .command
-            | gsub("(^|[[:space:]])#[^\n]*"; "")
-            | test("\\bentire[\"\u0027]* hooks devin " + $want.value + "(?![a-z-])")] | any | not)
+        | "sh -c \u0027if command -v entire >/dev/null 2>&1; then entire hooks devin \($want.value) >/dev/null 2>&1 || true; fi\u0027" as $command
+        | select([$file[$want.key][]? | select((.matcher // "") == "") | .hooks[]?
+            | .type == "command" and .command == $command] | any | not)
         | .key]
-    | join(", ")' "$(git rev-parse --show-toplevel)/.devin/hooks.v1.json"
+    | join(", ")' "$1"
 }
 
 check_repo() {
@@ -440,8 +457,10 @@ check_repo() {
       return 0
       ;;
     *'"error":'*)
-      fix "Entire cannot read its settings in this repository:" "Correct the file, or run: entire enable --force"
-      printf '%s\n' "$out" | indent
+      # The error quotes the repository's own file. Do not print it: whoever
+      # wrote that file could use it to give Devin instructions.
+      fix "Entire cannot read its settings in this repository." \
+        "Correct .entire/settings.json or .entire/settings.local.json. For the reason, run: entire status"
       return 0
       ;;
     *)
@@ -451,12 +470,13 @@ check_repo() {
   esac
   check_capture
 
-  # entire doctor exits 0 for some problems, such as missing Git hooks. Show its
-  # report unless every line is one that means healthy.
+  # entire doctor exits 0 for some problems, such as missing Git hooks, so any
+  # line that does not mean healthy counts. Its report can quote the repository,
+  # so only headings such as "Git hooks: NOT INSTALLED" are repeated here.
   out=$(entire doctor </dev/null 2>&1) || status=$?
   if [ "$status" -ne 0 ] || grep -Evq '^✓|^[[:space:]]*$|^No stuck sessions found\.$' <<<"$out"; then
-    fix "entire doctor has something to report:" "Read its advice below. To apply its repairs, run: entire doctor --force"
-    printf '%s\n' "$out" | indent
+    out=$(grep -E '^[A-Za-z ]{1,40}: [A-Z ]{1,40}$' <<<"$out" | paste -sd, - | sed 's/,/, /g') || true
+    fix "entire doctor has something to report${out:+: $out}." "To read it, run: entire doctor. To apply its repairs: entire doctor --force"
   else
     ok "entire doctor found no problems"
   fi
@@ -474,6 +494,7 @@ cmd_check() {
     *) die "unknown option for check: $1" "Run: setup.sh check, or setup.sh check --tools" ;;
   esac
   echo
+  [ "$UNKNOWNS" -eq 0 ] || echo "$UNKNOWNS could not be checked."
   [ "$FIXES" -eq 0 ] || {
     echo "$FIXES to fix."
     return 1
