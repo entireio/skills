@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "command -v python3 >/dev/null 2>&1 && python3 -I \"${CLAUDE_PLUGIN_ROOT}/devin/hooks/brain-reminders.py\" 2>/dev/null; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; command -v python3 >/dev/null 2>&1 && python3 -I \"${CLAUDE_PLUGIN_ROOT}/devin/hooks/brain-reminders.py\" 2>/dev/null; exit 0",
             "timeout": 5
           }
         ]

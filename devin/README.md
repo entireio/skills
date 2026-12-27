@@ -56,10 +56,13 @@ that match:
 - a file, after it reads, edits or writes it
 - a failure, after a command fails
 
+Only files in the repository Devin works in count, not files in submodules, other
+folders or other repositories. Files changed with `apply_patch` add nothing yet.
 Each memory appears once per session, marked as unverified history. The hook only
 reads what Brain already has. It doesn't build or refresh Brain, use the network,
 or call a model. It never blocks Devin: if Brain is missing, too old, broken or
-takes more than 3 seconds, Devin sees nothing. It needs `python3`.
+takes more than 3 seconds, Devin sees nothing. It needs `python3`, and stays
+silent if `PATH` has a relative entry.
 
 Set `ENTIRE_BRAIN_REMINDERS=off` to turn the reminders off.
 
@@ -101,6 +104,7 @@ Devin account.
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | Switching a plugin's servers or tools on and off | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
+| Finding the plugin's files from a hook, for Brain and Graph | Unproven. Devin's [changelog](https://docs.devin.ai/cli/changelog/stable) says plugin hooks get `CLAUDE_PLUGIN_ROOT`. If they don't, no reminders or context appear |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). Unproven in Devin, including how it reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |

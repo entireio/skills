@@ -3,7 +3,7 @@
 // The last test also needs git and the Entire CLI with Brain, and is skipped without them.
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -82,7 +82,7 @@ printf %s '${envelope(GOTCHA)}'`);
   silent(run(dir, read()));
   assert.ok(run(dir, read('s2')).context);
   assert.equal(readFileSync(path.join(dir, 'args'), 'utf8'), 'brain hook pre-edit --claude-hook\n'.repeat(3));
-  assert.equal(readFileSync(path.join(dir, 'where'), 'utf8'), `${dir}/project/src 1\n`);
+  assert.equal(readFileSync(path.join(dir, 'where'), 'utf8'), `${dir}/project 1\n`);
   assert.equal(JSON.parse(readFileSync(path.join(dir, 'stdin'), 'utf8').split('}}')[0] + '}}').tool_input.file_path, `${dir}/project/src/pay.py`);
 });
 
@@ -178,9 +178,47 @@ test('silent without python3, without a place to keep state, and when switched o
 test('an `entire` that the repository ships is never run', (t) => {
   const dir = setup(t);
   fake(path.join(dir, 'project/bin'), 'touch "$HOME/ran"');
-  silent(run(dir, read(), { PATH: `bin:.:${dir}/project/bin:/usr/bin:/bin` }));
-  silent(run(dir, read(), { PATH: 'bin:/usr/bin:/bin', DEVIN_PROJECT_DIR: `${dir}/data` }));
+  silent(run(dir, read(), { PATH: `${dir}/project/bin:/usr/bin:/bin` }));
   assert.ok(!existsSync(path.join(dir, 'ran')));
+});
+
+test('nothing runs when PATH has a relative or empty entry', (t) => {
+  const dir = setup(t, 'touch "$HOME/ran"');
+  const python = path.join(dir, 'project/bin/python3');
+  mkdirSync(path.dirname(python));
+  writeFileSync(python, '#!/bin/sh\ntouch "$HOME/ran"\n');
+  chmodSync(python, 0o755);
+  const good = `${dir}/bin:/usr/bin:/bin`;
+  for (const PATH of [`bin:${good}`, `${good}:bin`, `./bin:${good}`, `:${good}`, `${good}:`, `${dir}/bin::/usr/bin:/bin`]) {
+    silent(run(dir, read(), { PATH }));
+    assert.ok(!existsSync(path.join(dir, 'ran')), PATH);
+  }
+});
+
+test('Brain is asked only about files in the project\'s own repository', (t) => {
+  const dir = setup(t, `echo "$PWD" >> "$HOME/asked"; printf %s '${envelope(GOTCHA)}'`);
+  const file = (name) => {
+    mkdirSync(path.dirname(path.join(dir, name)), { recursive: true });
+    writeFileSync(path.join(dir, name), '');
+    return path.join(dir, name);
+  };
+  file('project/.git/HEAD');
+  file('project/submodule/.git');
+  file('project/bare/HEAD');
+  file('other/a.py');
+  symlinkSync(path.join(dir, 'other'), path.join(dir, 'project/link'));
+  symlinkSync(path.join(dir, 'other/a.py'), path.join(dir, 'project/link.py'));
+  for (const name of [
+    file('other/a.py'), '../other/a.py', 'link/a.py', 'link.py', file('project-two/a.py'),
+    file('project/submodule/src/a.py'), file('project/bare/a.py'), file('project/bare/src/a.py'),
+  ]) {
+    silent(run(dir, { ...read(), tool_input: { file_path: name } }));
+    assert.ok(!existsSync(path.join(dir, 'asked')), name);
+  }
+  assert.ok(run(dir, { ...read(), tool_input: { file_path: file('project/src/a.py') } }).context);
+  assert.ok(run(dir, { ...read('s2'), tool_input: { file_path: 'a.py' } }).context);
+  // Brain runs in the project folder, whichever file it is asked about.
+  assert.equal(readFileSync(path.join(dir, 'asked'), 'utf8'), `${dir}/project\n`.repeat(2));
 });
 
 const brain = spawnSync('entire', ['brain', 'version']).status === 0;
@@ -201,6 +239,11 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
     '--path', 'constraints.payments.retry', '--kind', 'gotcha', '--json']);
   const inherited = { ...process.env, HOME: dir, PATH: `${path.dirname(real)}:${process.env.PATH}` };
   assert.match(run(dir, read(), inherited).context.additionalContext, /Never retry charges/);
+  // The same file, read while Devin works in another repository.
+  const elsewhere = { ...read('s3'), tool_input: { file_path: path.join(project, 'src/pay.py') } };
+  mkdirSync(path.join(dir, 'elsewhere'));
+  assert.equal(spawnSync('git', ['init', '-q', path.join(dir, 'elsewhere')], { env }).status, 0);
+  silent(run(dir, elsewhere, { ...inherited, DEVIN_PROJECT_DIR: path.join(dir, 'elsewhere') }));
   const failure = exec({ success: true, output: 'charges retry failed: the gateway is not idempotent\n\nExit code: 1', error: null }, 'python src/pay.py');
   assert.match(run(dir, { ...failure, session_id: 's2' }, inherited).context.additionalContext, /Never retry charges/);
 });

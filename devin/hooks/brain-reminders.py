@@ -34,7 +34,7 @@ def text(value):
 
 def safe_path(project):
     """PATH without the entries that a repository could supply: relative ones and those in the project."""
-    project = os.path.realpath(project).rstrip(os.sep) + os.sep
+    project = project.rstrip(os.sep) + os.sep
     return os.pathsep.join(
         entry for entry in os.environ.get("PATH", "").split(os.pathsep)
         if os.path.isabs(entry) and not (os.path.realpath(entry) + os.sep).startswith(project))
@@ -57,14 +57,28 @@ def run_brain(path, args, stdin, cwd):
     return out.decode("utf-8", "replace") if process.returncode == 0 else ""
 
 
+def in_project_repository(path, project):
+    """Whether a real path is in the project and in no other Git repository, such as a submodule."""
+    folder = os.path.dirname(path)
+    while folder != project:
+        if os.path.dirname(folder) == folder:
+            return False
+        # Git also accepts a folder that holds a repository's files directly.
+        if any(os.path.lexists(os.path.join(folder, name)) for name in (".git", "HEAD")):
+            return False
+        folder = os.path.dirname(folder)
+    return True
+
+
 def file_memories(event, path_env, project):
     path = text(event["tool_input"].get("file_path"))
     if not path:
         return ""
-    path = os.path.join(project, path)
-    folder = os.path.dirname(path)
+    path = os.path.realpath(os.path.join(project, path))
+    if not in_project_repository(path, project):
+        return ""
     stdin = json.dumps({"tool_input": {"file_path": path}})
-    out = run_brain(path_env, ["pre-edit", "--claude-hook"], stdin, folder if os.path.isdir(folder) else project)
+    out = run_brain(path_env, ["pre-edit", "--claude-hook"], stdin, project)
     if not out:
         return out
     # The first line is Brain's heading.
@@ -109,7 +123,8 @@ def main():
     handler, heading = HANDLERS.get(event.get("tool_name"), (None, None))
     if not handler or not session or not isinstance(event.get("tool_input"), dict):
         return
-    project = os.environ.get("DEVIN_PROJECT_DIR") or os.getcwd()
+    # Brain always runs here, because it picks a repository's memories by folder.
+    project = os.path.realpath(os.environ.get("DEVIN_PROJECT_DIR") or os.getcwd())
     state = state_file(session)
     seen = set()
     if os.path.exists(state):
