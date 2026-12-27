@@ -4,14 +4,14 @@
       "url": "https://mcp.entire.com/mcp",
       "tokenScope": "user",
       "description": "Trails, changes, reviews, session history and code on Entire, in every region",
-      "disabledTools": ["api_write", "change_approve", "change_merge"]
+      "disabledTools": ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"]
     },
     "entire-pinned": {
       "url": "https://${ENTIRE_MCP_REGION}.mcp.entire.com/mcp",
       "tokenScope": "user",
       "description": "The same server, limited to one region: us, eu, uk, in, sg, au or br. Use it instead of entire",
       "disabled": true,
-      "disabledTools": ["api_write", "change_approve", "change_merge"]
+      "disabledTools": ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"]
     }
   }
 }

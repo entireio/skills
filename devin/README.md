@@ -9,7 +9,8 @@ The Devin plugin adds three things:
 
 The manifest is [`.devin-plugin/plugin.json`](../.devin-plugin/plugin.json).
 Most skills run the [Entire CLI](https://docs.entire.com/installation), so
-install it on the machine Devin works on.
+install version 0.14.1 or later on the machine Devin works on. Older versions
+can't turn auto-merge off when Devin creates a trail.
 
 ## Install
 
@@ -20,24 +21,40 @@ devin mcp login entire
 ```
 
 In the web app, add the plugin in Customize and connect the `entire` server
-under MCPs. Each person signs in with their own Entire account.
+under MCPs. Each person signs in with their own Entire account, and Devin then
+has all of that person's access to Entire. Use an account that reaches only what
+Devin needs.
+
+An install follows this repository's default branch. To stay on a version you
+have reviewed, [pin the plugin](https://docs.devin.ai/product-guides/plugins#pinning-a-plugin)
+to a full commit in your organization's manifest:
+
+```json
+{ "requiredPlugins": [{ "source": "github", "repo": "entireio/skills", "sha": "<40-character commit>" }] }
+```
 
 ## Tools that start switched off
 
-`change_approve`, `change_merge` and `api_write` are listed in `disabledTools`,
-so Devin can't see them. The rule tells Devin to approve or merge only when you
-ask. That is an instruction, not a lock: use your Entire permissions and branch
-rules to enforce it, because the `entire` CLI can also merge.
+`change_approve`, `change_merge`, `change_update`, `trail_add_change` and
+`api_write` are listed in `disabledTools`, so Devin can't see them. The first
+three approve, merge or retarget a change, and `trail_add_change` can open one
+that a repository merges by itself. The rule tells Devin to do these things only
+when you ask.
+
+Neither is a lock, because the `entire` CLI can do the same with the same login.
+To enforce it, limit that account's role, block direct pushes, and require a
+human review that the author can't give.
 
 ## Use one region
 
-`entire` reaches every region. To keep traffic in one region, set
-`ENTIRE_MCP_REGION` to `us`, `eu`, `uk`, `in`, `sg`, `au` or `br`, then turn on
-`entire-pinned` and turn off `entire`.
+`entire` reaches every region. To keep traffic in one region, turn off `entire`,
+turn on `entire-pinned`, and enter the region as `ENTIRE_MCP_REGION` when you
+connect it. Enter only `us`, `eu`, `uk`, `in`, `sg`, `au` or `br`: the value
+becomes part of the server's address.
 
 If your Devin surface doesn't let you switch a plugin's server, turn `entire`
 off and add `https://<region>.mcp.entire.com/mcp` as your own MCP server. Switch
-off the same three tools there.
+off the same five tools there.
 
 ## What has been checked
 

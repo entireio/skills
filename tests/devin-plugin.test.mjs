@@ -22,8 +22,9 @@ const SERVER_FIELDS = [
   'url', 'transport', 'headers', 'oauthClientId', 'oauthScopes', 'oauthResource', 'tokenScope',
   'executionLocation', 'headerScript', 'disabled', 'disabledTools', 'description',
 ];
-// Tools the server marks destructive: https://docs.entire.com/guides/mcp/reference
-const DESTRUCTIVE_TOOLS = ['api_write', 'change_approve', 'change_merge'];
+// Tools that approve, merge, retarget a change, write to any API, or open a change
+// that a repository may merge by itself: https://docs.entire.com/guides/mcp/reference
+const RISKY_TOOLS = ['api_write', 'change_approve', 'change_merge', 'change_update', 'trail_add_change'];
 
 test('the manifest uses only documented fields and a valid name', () => {
   assert.deepEqual(Object.keys(manifest).filter((key) => !MANIFEST_FIELDS.includes(key)), []);
@@ -42,23 +43,27 @@ test('the version and name match the other agents', () => {
     assert.equal(json(file).version, manifest.version, file);
     assert.equal(json(file).name, manifest.name, file);
   }
+  assert.equal(json('package.json').version, manifest.version);
 });
 
 test('MCP servers use only documented fields and carry no credential', () => {
   for (const [name, server] of Object.entries(servers)) {
     assert.deepEqual(Object.keys(server).filter((key) => !SERVER_FIELDS.includes(key)), [], name);
     assert.equal(server.headers, undefined, name);
+    assert.equal(server.headerScript, undefined, name);
   }
 });
 
-test('MCP tools that approve, merge or write to any API start switched off', () => {
+test('risky MCP tools start switched off', () => {
   for (const [name, server] of Object.entries(servers)) {
-    assert.deepEqual([...server.disabledTools].sort(), DESTRUCTIVE_TOOLS, name);
+    assert.deepEqual([...server.disabledTools].sort(), RISKY_TOOLS, name);
   }
 });
 
 test('only the default MCP server starts on, and its address needs no setting', () => {
-  // Devin CLI 3000.18.13 does not expand ${NAME:-default} in a server URL.
+  // Devin documents ${NAME:-default} for a plugin's server, filled in when an admin
+  // connects it. That is untested here. In a project's own MCP file, Devin CLI
+  // 3000.18.13 did not expand it, so the default server doesn't depend on it.
   assert.deepEqual(Object.keys(servers).filter((name) => !servers[name].disabled), ['entire']);
   assert.equal(servers.entire.url, 'https://mcp.entire.com/mcp');
   assert.equal(servers['entire-pinned'].url, 'https://${ENTIRE_MCP_REGION}.mcp.entire.com/mcp');
