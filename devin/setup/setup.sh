@@ -121,15 +121,23 @@ read_sign_in() {
   [ -n "$SERVICE_ACCOUNT" ]
 }
 
-# /dev/shm is memory, so a token there does not reach a saved disk image.
+# /dev/shm is memory, so a token there does not reach a saved disk image. A
+# system without it, such as macOS, gets a new token for each command.
 token_dir() {
-  local base=/dev/shm dir
-  { [ -d "$base" ] && [ -w "$base" ]; } || base="${TMPDIR:-/tmp}"
-  dir="${base%/}/entire-devin-$(id -u)"
+  local dir
+  dir="/dev/shm/entire-devin-$(id -u)"
+  [ -w /dev/shm ] || return 1
   mkdir -m 700 "$dir" 2>/dev/null || true
   # Another user could have made this directory first.
   { [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ]; } || return 1
   chmod 700 "$dir" && echo "$dir"
+}
+
+# Remove this user's saved token. It would work until it expires.
+forget_token() {
+  local dir
+  dir="/dev/shm/entire-devin-$(id -u)"
+  if [ -d "$dir" ] && [ ! -L "$dir" ] && [ -O "$dir" ]; then rm -rf "$dir"; fi
 }
 
 sha256_text() { if command -v sha256sum >/dev/null; then sha256sum; else shasum -a 256; fi | cut -d' ' -f1; }
@@ -148,15 +156,20 @@ find_devin_oidc() {
 
 # Sets TOKEN, RENEW_AT, and EXPIRES_AT, or sets REASON and returns 1.
 exchange_token() {
-  local tool identity reply code body lifetime now errors
+  local tool identity reply code body lifetime now errors status=0 limit=()
   tool=$(find_devin_oidc) || {
     REASON="devin-oidc is not installed. Add Devin's setup-devin-oidc action to the environment blueprint."
     return 1
   }
   now=$(date +%s)
   errors=$(mktemp)
-  if ! identity=$("$tool" token --audience "$AUTH_URL/api/authz/sts" 2>"$errors"); then
+  # Every command waits for this, also hooks. macOS has no timeout program.
+  # The input belongs to the command that is waiting, such as git's helper.
+  ! command -v timeout >/dev/null || limit=(timeout -k 2 15)
+  identity=$(${limit[@]+"${limit[@]}"} "$tool" token --audience "$AUTH_URL/api/authz/sts" </dev/null 2>"$errors") || status=$?
+  if [ "$status" -ne 0 ]; then
     REASON="Devin gave no identity token: $(tail -n 1 "$errors" | hide_tokens)"
+    case "$status" in 124 | 137) REASON="Devin gave no identity token within 15 seconds." ;; esac
     rm -f "$errors"
     return 1
   fi
@@ -180,7 +193,7 @@ exchange_token() {
     return 1
   fi
   TOKEN=$(printf '%s' "$body" | json_text access_token)
-  lifetime=$(printf '%s' "$body" | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([0-9][0-9]*\).*/\1/p' | head -n 1)
+  lifetime=$(printf '%s' "$body" | tr -d '\n' | sed -n 's/.*"expires_in"[[:space:]]*:[[:space:]]*\([1-9][0-9]\{0,5\}\)[[:space:]]*[,}].*/\1/p')
   case "$TOKEN" in "" | *[!A-Za-z0-9._-]*) TOKEN="" ;; esac
   if [ -z "$TOKEN" ] || [ -z "$lifetime" ]; then
     TOKEN=""
@@ -223,6 +236,7 @@ get_token() {
     fi
     return 0
   fi
+  now=$(date +%s) # The attempt can take a while.
   if [ -n "$dir" ] && [ "$REASON" != "$why" ]; then save "$dir" failed "$((now + 30))" "$REASON"; fi
   # A token that is due for renewal still works until it expires.
   if [ "$saved_key" = "$key" ] && [ "$now" -lt "$EXPIRES_AT" ]; then
@@ -244,7 +258,10 @@ save() {
 # True for commands that never contact Entire, so a build does not sign in.
 is_local_command() {
   case "${1:-}" in "" | version | help | plugin | completion | devin | -h | --help) return 0 ;; esac
-  case " $* " in *" --help "* | *" -h "*) return 0 ;; esac
+  local argument
+  for argument in "$@"; do
+    case "$argument" in --) break ;; --help | -h) return 0 ;; esac
+  done
   return 1
 }
 
@@ -467,10 +484,14 @@ cmd_install() {
     echo "Installed Entire CLI $CLI_VERSION."
   fi
   # Skip this when running from the installed copy.
-  [ "${BASH_SOURCE[0]}" -ef "$LIB/bin/entire-devin" ] || install_file "${BASH_SOURCE[0]}" entire-devin
+  if [ ! "${BASH_SOURCE[0]}" -ef "$LIB/bin/entire-devin" ]; then
+    install_file "${BASH_SOURCE[0]}" entire-devin
+    sha256 "$LIB/bin/entire-devin" | as_owner tee "$LIB/script.sha256" >/dev/null
+  fi
 
   if [ "$account" = none ]; then
     as_owner rm -f "$LIB/sign-in"
+    forget_token
   elif [ -n "$account" ]; then
     printf 'service_account=%s\nauth_url=%s\n' "$account" "${auth_url:-https://us.auth.entire.io}" |
       as_owner tee "$LIB/sign-in" >/dev/null
@@ -588,6 +609,11 @@ check_tools() {
     ok "Entire CLI $version"
   fi
 
+  # This finds an accident, not an attacker, who could change this check too.
+  if find_install && [ "$(cat "$LIB/script.sha256" 2>/dev/null)" != "$(sha256 "$LIB/bin/entire-devin")" ]; then
+    fix "The entire-devin script has changed since it was installed." "Run the install step from your blueprint again."
+  fi
+
   if command -v git-remote-entire >/dev/null; then
     ok "git can reach entire:// remotes"
   else
@@ -606,13 +632,16 @@ check_sign_in() {
   if grep -q '"logged_in": *true' <<<"$out"; then
     kind=$(json_text account_type <<<"$out")
     ok "Signed in to Entire${kind:+ (${kind//_/ })}"
+    if find_install && read_sign_in; then
+      unknown "Which Devin sessions can sign in. Pin more than the organization. An admin can look with: entire service-account bindings $SERVICE_ACCOUNT"
+    fi
     return 0
   fi
   # The reason from this script's own sign-in says more than the CLI's.
   reason=$(sed -n 's/^entire-devin: not signed in to Entire\. //p' <<<"$out" | head -n 1)
   [ -n "$reason" ] || reason=$(printf '%s' "$out" | sed -n 's/^ *"error": *"\(.*\)",\{0,1\}$/\1/p' | head -n 1)
   reason=$(hide_tokens <<<"${reason//\\\"/\"}")
-  if in_devin_cloud && read_sign_in; then
+  if in_devin_cloud && find_install && read_sign_in; then
     fix "Not signed in to Entire.${reason:+ Reason: $reason}" \
       "Sign-in help: https://docs.entire.com/guides/configuration/service-accounts-troubleshooting"
   elif in_devin_cloud; then
@@ -714,39 +743,50 @@ check_repo() {
 # Devin can merge from its shell, whatever its MCP settings say. Only the
 # repository's own rules stop a merge that nobody approved.
 check_merge_rules() {
-  local url path rules default="" pattern blocked=""
-  url=$(git remote -v | sed -n 's/^[^[:space:]]*[[:space:]]*\(entire:[^[:space:]]*\).*/\1/p' | head -n 1)
-  # The path is printed in a command, so it may hold only plain characters.
-  path=$(sed -n 's|^entire://[^/]*/\([a-z]*/[A-Za-z0-9._-]*/[A-Za-z0-9._-]*\)$|\1|p' <<<"${url%.git}")
-  case "$path" in
-    et/*)
-      if ! command -v jq >/dev/null ||
-        ! rules=$(entire repo protection list "/$path" --json </dev/null 2>/dev/null) ||
-        ! rules=$(jq -r '.[] | select(.serverSideMergeOnly == true) | .ref' <<<"$rules" 2>/dev/null); then
-        unknown "Could not read the branch rules of $path. See if direct pushes to the default branch are blocked."
-      else
-        default=$(git ls-remote --symref "$url" HEAD 2>/dev/null </dev/null | sed -n 's/^ref: \([^[:space:]]*\).*/\1/p' | head -n 1) || true
-        # Entire applies every rule that matches. "*" also matches "/", as here.
-        while IFS= read -r pattern; do
-          # shellcheck disable=SC2053 # The rule is a pattern.
-          if [ "$pattern" = HEAD ] || { [ -n "$default" ] && [[ "$default" == $pattern ]]; }; then blocked=yes; fi
-        done <<<"${rules:-none}"
-        if [ -n "$blocked" ]; then
-          ok "Direct pushes to the default branch are blocked"
-        elif [ -n "$default" ] || [ -z "$rules" ]; then
-          fix "Direct pushes to the default branch are not blocked. Devin can change it without a review." \
-            "Ask an admin to run: entire repo protection add /$path HEAD --server-side-merge-only"
-        else
-          unknown "Could not tell which branch is the default in $path. See if direct pushes to it are blocked."
-        fi
-      fi
-      ;;
-    *)
-      [ -n "$url" ] || note "No Entire remote here. If this repository is mirrored on Entire, run: entire repo remote add entire"
-      unknown "Branch rules on GitHub are not checked. They must block direct pushes, and cover the Entire GitHub App if you push through a mirror."
-      ;;
-  esac
+  local urls url path others=""
+  # A remote can push to another address than it fetches from, or to several.
+  urls=$(git remote | while IFS= read -r url; do git remote get-url --push --all "$url" 2>/dev/null || true; done | sort -u)
+  while IFS= read -r url; do
+    # The path is printed in a command, so it may hold only plain characters.
+    path=$(sed -n 's|^entire://[^/]*/\([a-z]*/[A-Za-z0-9._-]*/[A-Za-z0-9._-]*\)$|\1|p' <<<"${url%.git}")
+    case "$url $path" in
+      *" et/"*) check_direct_pushes "$url" "$path" ;;
+      "entire://"*" ") unknown "One Entire remote has an address that this check cannot read. See if direct pushes to its default branch are blocked." ;;
+      *) others=yes ;;
+    esac
+  done <<<"$urls"
+  if [ -n "$others" ]; then
+    grep -q '^entire://' <<<"$urls" ||
+      note "No Entire remote here. If this repository is mirrored on Entire, run: entire repo remote add entire"
+    unknown "Branch rules on GitHub are not checked. They must block direct pushes, and cover the Entire GitHub App if you push through a mirror."
+  fi
   unknown "Whether a merge needs a human review that the author cannot give. Look in the repository's settings on entire.com."
+}
+
+# check_direct_pushes URL PATH: for one repository that is hosted on Entire.
+check_direct_pushes() {
+  local url="$1" path="$2" rules default pattern blocked=""
+  if ! command -v jq >/dev/null ||
+    ! rules=$(entire repo protection list "/$path" --json </dev/null 2>/dev/null) ||
+    ! rules=$(jq -r '.[] | select(.serverSideMergeOnly == true) | .ref' <<<"$rules" 2>/dev/null); then
+    unknown "Could not read the branch rules of $path. See if direct pushes to the default branch are blocked."
+    return 0
+  fi
+  default=$(git ls-remote --symref "$url" HEAD 2>/dev/null </dev/null | sed -n 's/^ref: \([^[:space:]]*\).*/\1/p' | head -n 1) || true
+  # Entire applies every rule that matches. Only "*" and "?" are special in a
+  # rule, and "*" also matches "/". Bash gives more characters a meaning.
+  while IFS= read -r pattern; do
+    # shellcheck disable=SC2053 # The rule is a pattern.
+    if [ "$pattern" = HEAD ] || { [ -n "$default" ] && [[ "$default" == $pattern ]]; }; then blocked=yes; fi
+  done < <(printf '%s\n' "$rules" | sed 's/[][\\()|]/\\&/g')
+  if [ -n "$blocked" ]; then
+    ok "Direct pushes to the default branch of $path are blocked"
+  elif [ -n "$default" ] || [ -z "$rules" ]; then
+    fix "Direct pushes to the default branch of $path are not blocked. Devin can change it without a review." \
+      "Ask an admin to run: entire repo protection add /$path HEAD --server-side-merge-only"
+  else
+    unknown "Could not tell which branch is the default in $path. See if direct pushes to it are blocked."
+  fi
 }
 
 cmd_check() {
@@ -796,6 +836,7 @@ cmd_uninstall() {
     case "$(readlink "$link")" in "$LIB"/*) as_owner rm -f "$link" ;; esac
   done
   as_owner rm -rf "$LIB"
+  forget_token
   cat <<'EOF'
 Removed the Entire tools that this script installed.
 

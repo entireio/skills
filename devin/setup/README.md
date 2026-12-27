@@ -28,14 +28,14 @@ On your own machine, run `entire login`. Devin cloud sessions sign in as a [serv
    With `organization` alone, every session in your Devin organization can sign in. Add at least one of `environment`, `user`, `service_user`, `automation`, or `trigger`.
 3. In [`blueprint.yaml`](blueprint.yaml), turn on the step that adds `devin-oidc`. Add `--service-account svc_...` to the install line. If your Auth URL is not `https://us.auth.entire.io`, also add `--auth-url`.
 
-`entire` and `git` then sign in when they first need to, and renew the token before it expires. An `ENTIRE_TOKEN` that you set yourself is used instead. The token stays in memory (`/dev/shm`), readable only by the user that runs Devin.
+`entire` and `git` then sign in when they first need to, and renew the token before it expires. An `ENTIRE_TOKEN` that you set yourself is used instead. The token is kept only in memory (`/dev/shm`), readable by the user that runs Devin. So Devin, and any program it starts, can use it. Without `/dev/shm`, as on macOS, nothing is kept and each command signs in again.
 
 A token works for about 45 minutes, even after you remove the binding. To stop access sooner, revoke the service account's grants.
 
 If your Devin has its own address instead of app.devin.ai, this sign-in is not supported yet. Use a secret with a short life, and replace it before it expires:
 
 ```bash
-entire service-account secret create acme/devin --expires-in-days 30 > devin.secret
+(umask 077; entire service-account secret create acme/devin --expires-in-days 30 > ~/devin.secret)
 ```
 
 Store it only as a Devin secret named `ENTIRE_TOKEN`, then delete the file.

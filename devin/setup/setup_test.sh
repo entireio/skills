@@ -201,6 +201,10 @@ test_changed_program_is_replaced() {
   printf '#!/bin/sh\necho "Entire CLI %s"\n' "$(sed -n 's/^CLI_VERSION=//p' "$HERE/setup.sh")" >"$real"
   run "$PREFIX/bin/entire-devin" check --tools; rc 1; has "$OUT" "has changed since it was installed"
   run "$PREFIX/bin/entire-devin" install; rc 0; has "$OUT" "Installed Entire CLI"
+  echo "# changed" >>"$PREFIX/lib/entire-devin/bin/entire-devin"
+  run "$PREFIX/bin/entire-devin" check --tools; rc 1; has "$OUT" "entire-devin script has changed"
+  run "$HERE/setup.sh" install; rc 0
+  run "$PREFIX/bin/entire-devin" check --tools; rc 0
   [ "$(wc -c <"$real")" -gt 1000000 ] || fail "the changed program is still there"
 }
 
@@ -425,7 +429,7 @@ sign_in_setup() {
   trust_server
   # A test must not share the real token directory.
   CACHE="/dev/shm/entire-devin-$(id -u)"
-  [ -w /dev/shm ] || CACHE="${TMPDIR:-/tmp}/entire-devin-$(id -u)"
+  [ -w /dev/shm ] || fail "these tests need /dev/shm"
   rm -rf "$CACHE"
   trap 'kill "$SERVER" 2>/dev/null || true; rm -rf "$CACHE"' EXIT
 }
@@ -446,6 +450,7 @@ test_sign_in_and_reuse() {
   run bash -x "$PREFIX/bin/entire" auth status --json; hasnt "$OUT" eyJ
   new_repo
   run entire devin check; has "$OUT" "Signed in to Entire (service account)"
+  has "$OUT" "entire service-account bindings $ACCOUNT"
   # The check still sees the variables that the CLI hides from plugins.
   touch "$T/oidc_token"
   echo refuse >"$T/server/mode"; rm -rf "$CACHE"
@@ -494,7 +499,7 @@ test_check_merge_rules() {
   stub git '[ "$1" = ls-remote ] || exec '"$(command -v git)"' "$@"
     [ -n "$DEFAULT" ] && printf "ref: %s\tHEAD\n" "$DEFAULT"'
   local native=entire://cluster.example/et/acme/web main=refs/heads/main
-  local blocked="[ok]   Direct pushes" open="[fix]  Direct pushes"
+  local blocked="[ok]   Direct pushes" open="[fix]  Direct pushes" rules odd
 
   rules_check "$native" "$main" '[{"ref":"HEAD","serverSideMergeOnly":true}]'; has "$OUT" "$blocked"
   has "$(cat "$T/asked")" "repo protection list /et/acme/web --json"
@@ -519,8 +524,35 @@ test_check_merge_rules() {
   rules_check https://github.com/acme/web "$main" '[]'; has "$OUT" "entire repo remote add entire"
   # The path is printed in a command, so odd characters must not get there.
   # shellcheck disable=SC2016
-  local odd='$(id)'
-  rules_check "$native$odd" "$main" '[]'; hasnt "$OUT" "$odd"
+  odd='$(id)'
+  rules_check "$native$odd" "$main" '[]'; hasnt "$OUT" "$odd"; has "$OUT" "cannot read"; hasnt "$OUT" "on GitHub"
+  # Only "*" and "?" are special to Entire, but not to Bash.
+  for odd in 'refs/heads/[m]ain' 'refs/heads/!(dev)' 'refs/heads/@(main|x)'; do
+    rules_check "$native" "$main" "[{\"ref\":\"$odd\",\"serverSideMergeOnly\":true}]"; hasnt "$OUT" "$blocked"
+  done
+}
+
+# The first remote is protected, but Devin can push to another repository.
+test_check_merge_rules_of_every_push_address() {
+  # shellcheck disable=SC2016
+  stub entire 'case "$1 $2 $4" in
+    "version "*) echo "Entire CLI 99.0.0" ;;
+    "status --json"*) echo "{\"enabled\":true}" ;;
+    "repo protection /et/acme/safe") echo "[{\"ref\":\"HEAD\",\"serverSideMergeOnly\":true}]" ;;
+    "repo protection "*) echo "[]" ;;
+  esac'
+  local at=entire://cluster.example/et/acme
+  new_repo
+  git remote add a-backup "$at/safe"
+  run "$HERE/setup.sh" check; has "$OUT" "[ok]   Direct pushes to the default branch of et/acme/safe"; hasnt "$OUT" "are not blocked"
+  git remote add origin "$at/open"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open are not blocked"
+  git remote set-url origin "$at/safe"
+  git remote set-url --push origin "$at/open"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open are not blocked"
+  git remote set-url --push origin "$at/safe"
+  git remote set-url --push --add origin https://github.com/acme/web
+  run "$HERE/setup.sh" check; hasnt "$OUT" "are not blocked"; has "$OUT" "on GitHub are not checked"
 }
 
 # A command that runs for an hour gives its children the token it started with.
@@ -570,6 +602,75 @@ test_bad_replies_are_refused() {
   [ ! -e pwned ] || fail "ran text from the reply"
   rm -rf "$CACHE"; kill "$SERVER"
   run entire auth status --json; rc 1; has "$OUT" "cannot reach $AUTH"
+}
+
+# Local work must go on whatever lifetime the server sends.
+test_odd_lifetimes_are_refused() {
+  sign_in_setup ok
+  new_repo
+  local lifetime
+  for lifetime in 08 0 -5 1e9 99999999999999999999 '"2700"'; do
+    rm -rf "$CACHE"
+    stub curl "printf '%s\n200' '{\"access_token\":\"aaa.bbb.ccc\",\"expires_in\":$lifetime}'"
+    run entire status --json; rc 0; has "$OUT" "no usable token"
+    [ ! -e "$CACHE/token" ] || fail "kept a token with lifetime $lifetime"
+  done
+}
+
+# /dev/shm is missing on macOS. The token must not go to a disk instead.
+test_no_token_on_disk_without_shared_memory() {
+  sign_in_setup ok
+  sed -i "s|/dev/shm|$T/missing|g" "$PREFIX/lib/entire-devin/bin/entire-devin"
+  mkdir "$T/tmp"
+  export TMPDIR="$T/tmp"
+  run entire auth status --json; rc 0; has "$OUT" '"account_type": "service_account"'
+  [ ! -e "$CACHE" ] || fail "the test did not take /dev/shm away"
+  ! grep -rqE "^eyJ|devin-identity" "$T/tmp" "$T/data" || fail "a token was saved to disk"
+}
+
+test_help_inside_a_text_still_signs_in() {
+  sign_in_setup ok
+  new_repo
+  run entire auth status --help; rc 0
+  [ "$(requests exchange)" -eq 0 ] || fail "help signed in"
+  run entire trail create --title "explain the --help and -h flags"
+  [ "$(requests exchange)" -eq 1 ] || fail "did not sign in" "$OUT"
+}
+
+test_token_is_removed_with_the_sign_in() {
+  sign_in_setup ok
+  entire auth status --json >/dev/null 2>&1
+  [ -e "$CACHE/token" ] || fail "no token to remove"
+  run entire-devin install --service-account none; rc 0
+  [ ! -e "$CACHE" ] || fail "turning sign-in off left the token"
+  run entire-devin install --service-account "$ACCOUNT" --auth-url "$AUTH"; rc 0
+  entire auth status --json >/dev/null 2>&1
+  [ -e "$CACHE/token" ] || fail "no token to remove"
+  run "$PREFIX/bin/entire-devin" uninstall; rc 0
+  [ ! -e "$CACHE" ] || fail "uninstall left the token"
+}
+
+test_sign_in_tool_cannot_hang_or_take_the_input() {
+  sign_in_setup ok
+  local helper="$PREFIX/lib/entire-devin/bin/git-remote-entire" start
+  printf '#!/bin/sh\ncat >"%s"\n' "$T/input" >"$helper"
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\ncat >/dev/null\necho "devin-identity+/= for $3"\n' >"$PREFIX/bin/devin-oidc"
+  printf 'capabilities\n\n' | git-remote-entire origin entire://x/et/a/b
+  [ "$(cat "$T/input")" = capabilities ] || fail "the sign-in tool took the input"
+
+  command -v timeout >/dev/null || return 0
+  rm -rf "$CACHE"
+  printf '#!/bin/sh\nsleep 60\n' >"$PREFIX/bin/devin-oidc"
+  new_repo
+  start=$SECONDS
+  run entire status --json; rc 0; has "$OUT" "within 15 seconds"
+  [ $((SECONDS - start)) -lt 25 ] || fail "waited $((SECONDS - start)) seconds"
+  # The pause counts from the end of the wait, so the next command is quick.
+  sleep 16
+  start=$SECONDS
+  run entire status --json; rc 0
+  [ $((SECONDS - start)) -lt 5 ] || fail "waited again"
 }
 
 test_untrusted_server_gets_no_token() {
