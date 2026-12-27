@@ -1,0 +1,38 @@
+# DRAFT, UNPROVEN. Written from Devin's documentation and not yet run in Devin.
+# https://docs.devin.ai/onboard-devin/environment/blueprint-reference
+#
+# Paste this into your organization blueprint: Settings > Environment >
+# Blueprints. It holds no secrets. Do not add any: Devin saves what a build
+# writes to disk in the snapshot that every session starts from.
+#
+# If a network policy applies, allow install.entire.com, github.com, and
+# *.githubusercontent.com.
+
+initialize:
+  - name: Install the Entire CLI, Graph, and Brain
+    run: |
+      commit=ad38425d23aa0e5196569a7f7891c4ea398a5230
+      sha256=4695c315e3e5ab3fe31d733fab5b1e8f8e2d0e5185ec0fd803f8fbf9b196d96e
+      script=$(mktemp)
+      curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
+      echo "$sha256  $script" | sha256sum -c -
+      bash "$script" install
+      rm -f "$script"
+
+# Devin clears the build's environment variables before each build, and some
+# builds skip initialize. Running install again sets them and repairs anything
+# missing. It downloads nothing when the tools are already in place.
+maintenance:
+  - name: Keep Entire ready
+    run: /usr/local/bin/entire-devin install
+
+# A step that fails here fails the whole build, so this one only reports.
+post-build:
+  - name: Check the Entire tools
+    run: entire devin check --tools || echo "Entire needs attention. The build continues."
+
+knowledge:
+  - name: entire-setup
+    contents: |
+      Entire is installed in this environment. If an `entire` command fails, run
+      `entire devin check` and follow the fixes it prints.
