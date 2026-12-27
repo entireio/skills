@@ -132,7 +132,7 @@ commit SHA to all target ranges blamed to that commit. Do not run `entire checkp
 for multiple ranges that share the same commit.
 
 If the resolved target spans more than 5 unique real commits, stop before running `entire
-explain`. Report the matched ranges and ask the user to narrow the range or confirm the deeper
+checkpoint explain`. Report the matched ranges and ask the user to narrow the range or confirm the deeper
 lookup. Do not use the `Entire What Happened:` header for this confirmation response.
 
 Keep the exact snippets from the target-resolution read so the final answer can show users
@@ -199,7 +199,7 @@ the issue, such as authentication or missing remote configuration.
 If the checkpoint loads but `--full` fails, say that checkpoint metadata was available but
 full transcript expansion failed. If raw transcript detail was not explicitly requested, say
 it was not expanded automatically. Answer checkpoint-backed facts from the `entire
-explain --commit` output, and use current-code fallback analysis for anything that output
+checkpoint explain --commit` output, and use current-code fallback analysis for anything that output
 cannot support.
 
 Map each unique commit explanation back to every target range blamed to that commit.

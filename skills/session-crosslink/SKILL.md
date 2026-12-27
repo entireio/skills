@@ -52,6 +52,7 @@ With `--json`, a missing session prints nothing on stdout and exits non-zero. Ou
 
 - **Claude Code:** transcripts live at `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl`. Encoded cwd is the launch directory with `/` → `-`. The most recent `.jsonl` file directly in the project directory matching the agent's launch cwd is this session; skip subfolders such as `<session-id>/subagents/`, which hold subagent transcripts. Read the basename minus `.jsonl` as `session_id`. Set `agent` to `claude-code`.
 - **Codex:** check `$CODEX_HOME/sessions/` or `~/.codex/sessions/`. Set `agent` to `codex`.
+- **Devin CLI:** run `devin list --format json` in the launch directory. If it lists several sessions, ask the user which one is this session. Set `agent` to `devin`.
 - **Other runtimes:** ask the user for the session id.
 
 Record `agent` as the CLI's name for the agent, so Steps 3 and 5 can pass `--agent <name>` to attach. The JSON `agent` field and the stderr line both give a display name, so convert it (`Claude Code` → `claude-code`, `Codex` → `codex`; `entire agent list` shows the names). attach rejects a display name such as `--agent "Claude Code"`.

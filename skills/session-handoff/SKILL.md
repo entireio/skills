@@ -48,7 +48,7 @@ Each entry has `session_id`, `agent`, `status`, `started_at`, and `turns`, and, 
 
 1. **Worktree scope.** If you got a canonical worktree path in Step 1, keep entries where `worktree_path` equals it exactly. Otherwise, keep entries where `cwd` starts with `worktree_path` **or** `worktree_path` starts with `cwd`, at a path-component boundary (so `/repo` does not match `/repo-old`). If the filter yields zero entries, list up to three candidates from other worktrees (agent, last prompt, last active) and ask the user which session they mean; do not pick one from another worktree by recency.
 2. **User-named agent filter** (optional). If the user said "codex", "claude", "kiro", "gemini", etc., keep only entries whose `agent` matches case-insensitively as a substring (so `gemini` matches `Gemini CLI`).
-3. **Drop self.** If Step 1 gave you `self_id`, drop only the entry with that `session_id`, so a handoff between two sessions of the same agent still works. Otherwise, drop entries where `agent` matches the agent currently running this skill (e.g. `Claude Code`, `Codex`, `Cursor`, `Gemini CLI`, `Copilot CLI`, `Factory AI Droid`, `OpenCode`, `Pi`). **If this empties the list**, undo this filter and keep self — the user is asking you to summarize *your own* current session for compaction. Note that fact in the announcement (Step 5).
+3. **Drop self.** If Step 1 gave you `self_id`, drop only the entry with that `session_id`, so a handoff between two sessions of the same agent still works. Otherwise, drop entries where `agent` matches the agent currently running this skill (e.g. `Claude Code`, `Codex`, `Cursor`, `Gemini CLI`, `Copilot CLI`, `Factory AI Droid`, `OpenCode`, `Pi`, `Devin`). **If this empties the list**, undo this filter and keep self — the user is asking you to summarize *your own* current session for compaction. Note that fact in the announcement (Step 5).
 4. **Pick most recent.** Sort by `last_active` (fall back to `started_at`) descending; take the first.
 
 If filtering still leaves zero entries (truly nothing in the list, even self), print a one-line error (no header) and stop.
@@ -71,7 +71,7 @@ If that checkpoint has several sessions, add `--session-index <N>` for the entry
 
 ### Step 4: Extract conversation content
 
-**JSONL agents** (Claude Code / Codex / Cursor / Copilot CLI / Factory AI Droid / OpenCode):
+**JSONL agents** (Claude Code / Codex / Cursor / Copilot CLI / Factory AI Droid / OpenCode / Devin):
 
 ```bash
 grep -E '"type":"(message|function_call|user|assistant)"' /tmp/handoff-<session_id>.jsonl | cut -c1-2000 | head -20    # original task
