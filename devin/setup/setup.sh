@@ -834,6 +834,8 @@ check_repo() {
   # line that does not mean healthy counts. Its report can quote the repository,
   # even as a line that looks like a heading, so none of it is printed here.
   out=$(entire doctor </dev/null 2>&1) || status=$?
+  # A failed sign-in adds a first line of our own. check_sign_in reports that.
+  out=$(sed '1{/^entire-devin: not signed in to Entire\. /d;}' <<<"$out")
   if [ "$status" -ne 0 ] || grep -Evq '^✓|^[[:space:]]*$|^No stuck sessions found\.$' <<<"$out"; then
     if grep -qxF 'Git hooks: NOT INSTALLED' <<<"$out"; then
       fix "Entire's Git hooks are not installed. Commits are not linked to sessions." "Run: entire enable"

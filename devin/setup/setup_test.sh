@@ -964,6 +964,13 @@ test_refused_sign_in_is_explained() {
   new_repo
   run entire status --json; rc 0; has "$OUT" "not set up"
   run entire devin check; has "$OUT" "Not signed in to Entire. Reason: "; has "$OUT" "attribute filter"
+  # The message about sign-in is not something that entire doctor found.
+  identity
+  entire enable --agent claude-code --telemetry=false </dev/null >/dev/null 2>&1
+  run entire doctor; has "$OUT" "entire-devin: not signed in to Entire. "
+  run entire devin check; has "$OUT" "Not signed in to Entire. Reason: "; has "$OUT" "entire doctor found no problems"
+  rm .git/hooks/post-commit
+  run entire devin check; has "$OUT" "entire doctor has something to report."
 }
 
 test_bad_replies_are_refused() {
