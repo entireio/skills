@@ -72,6 +72,7 @@ When this skill activates, determine which sub-skill best fits the user's need:
 | Hand off to another agent | "hand off this session" / "continue in another agent" / "pick up the codex session" | `session-handoff` (summarizes; continues only when the current user asks) |
 | Convert session to skill | "turn this into a skill" / "make a skill from this session" | `session-to-skill` |
 | Link session to other repos | "link session to other repos" / "attach session to the foo repo" | `session-crosslink` |
+| Create, update or check a trail | "open a trail for this" / "link this branch to trail 12" / "is this ready to merge" / "what's blocking this trail" | `trails` |
 | Fix trail review findings | "address the findings on this trail" / "fix the review comments on trail 42" | `address-findings` |
 | Code structure in this repo | "where is X defined" / "who calls X" / "what breaks if I change X" | Entire Graph, if installed (see Optional Plugins) |
 | Task briefing or project memory | "brief me before I start X" / "what did we decide about X" / "remember that X" | Entire Brain, if installed (see Optional Plugins) |

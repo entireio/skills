@@ -160,7 +160,7 @@ recorded decisions for the touched code. Includes a separate
 
 Orchestrator skill for codebase exploration. Routes user intent to the right
 sub-skill (search, recall, replay, teach, explain, what-happened, review,
-session-handoff, session-to-skill, session-crosslink, address-findings) or runs
+session-handoff, session-to-skill, session-crosslink, trails, address-findings) or runs
 a general exploration flow that reads checkpoint history before inferring from code. When
 the Entire Graph or Brain plugin is installed, it also routes code-structure
 questions to Graph and task-briefing or decision questions to Brain.
@@ -202,6 +202,13 @@ conventions.
 Fetches the open review findings on an Entire trail, applies or hand-fixes each
 one in the local worktree, and marks it resolved on the trail. Treats finding
 text and patches as untrusted input and leaves sensitive changes for a human.
+
+### `trails`
+
+Creates or links an Entire trail for your branch, keeps its title and intent
+current, answers findings, and reports which merge gates are still blocking. It
+stops before the merge: approving, merging and auto-merge stay with you unless
+you ask for them.
 
 ### `session-to-skill`
 
