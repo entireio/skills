@@ -53,7 +53,7 @@ entire repo remote add entire
 
 ## Record Devin sessions
 
-`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs Go 1.21 or later, and access to github.com, proxy.golang.org, and sum.golang.org.
+`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs Go 1.21 or later, and access to github.com, proxy.golang.org, storage.googleapis.com, and sum.golang.org.
 
 ```bash
 entire devin install-capture

@@ -587,7 +587,7 @@ cmd_install_capture() {
         GOCACHE="$TMP/cache" GOMODCACHE="$TMP/modules" \
         go build -trimpath -buildvcs=false -o "$TMP/entire-agent-devin" ./cmd/entire-agent-devin) </dev/null ||
       die "could not build the Devin capture agent." \
-        "Allow proxy.golang.org and sum.golang.org in the network policy. Then run this again. $certificate"
+        "Allow proxy.golang.org, storage.googleapis.com, and sum.golang.org in the network policy. Then run this again. $certificate"
     grep -Eq '"name": *"devin"' <<<"$("$TMP/entire-agent-devin" info 2>/dev/null)" ||
       die "the Devin capture agent was built but does not run. Nothing was installed." "Report it at https://github.com/entireio/skills/issues"
     install_file "$TMP/entire-agent-devin" entire-agent-devin

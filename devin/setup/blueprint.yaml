@@ -6,8 +6,8 @@
 # writes to disk in the snapshot that every session starts from.
 #
 # If a network policy applies, allow install.entire.com, github.com, and
-# *.githubusercontent.com. The capture step also needs proxy.golang.org and
-# sum.golang.org.
+# *.githubusercontent.com. The capture step also needs proxy.golang.org,
+# storage.googleapis.com, and sum.golang.org.
 #
 # The tools go in /usr/local, or in ~/.local if the build cannot write there.
 # Before release, pin a commit on the main branch.

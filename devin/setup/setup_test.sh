@@ -728,6 +728,21 @@ test_capture_agent_of_another_commit_is_refused() {
   run entire-devin install-capture; rc 1; has "$OUT" "already exists"
 }
 
+# proxy.golang.org sends large downloads to storage.googleapis.com. Go asks
+# sum.golang.org only when it has to download a newer Go.
+test_failed_build_names_every_host() {
+  local host
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  stub go 'case "$*" in "env GOVERSION") echo go1.26.0 ;; *) exit 1 ;; esac'
+  run entire-devin install-capture; rc 1; has "$OUT" "could not build"
+  for host in proxy.golang.org storage.googleapis.com sum.golang.org; do
+    has "$OUT" "$host"
+    has "$(cat "$HERE/README.md")" "$host"
+    has "$(sed -n 's/^# //p' "$HERE/blueprint.yaml")" "$host"
+  done
+  [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "something was installed"
+}
+
 test_blueprint_pins_this_script() {
   local commit sum
   commit=$(sed -n 's/^ *commit=//p' "$HERE/blueprint.yaml")
