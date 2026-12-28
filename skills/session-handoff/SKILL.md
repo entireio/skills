@@ -83,15 +83,15 @@ grep -E '"type":"(message|function_call|user|assistant)"' '/tmp/handoff-<session
 **Gemini CLI** (single JSON document — no JSONL grep):
 
 ```bash
-jq 'keys' /tmp/handoff-<session_id>.jsonl
+jq 'keys' '/tmp/handoff-<session_id>.jsonl'
 ```
 
 The top-level shape varies by Gemini CLI version, but messages live under one of `messages`, `contents`, `history`, or `turns`. Each entry has a `role` (`user`/`model`/`function`/`tool`) and a content payload under one of `parts[].text`, `content`, or `text`. Extract role + text in chronological order:
 
 ```bash
 # Example — adapt the path based on what `jq 'keys'` showed.
-jq -r '.messages[] | "\(.role): \([.parts[]? | .text // ""] | join(" "))"' /tmp/handoff-<session_id>.jsonl | head -20
-jq -r '.messages[] | "\(.role): \([.parts[]? | .text // ""] | join(" "))"' /tmp/handoff-<session_id>.jsonl | tail -100
+jq -r '.messages[] | "\(.role): \([.parts[]? | .text // ""] | join(" "))"' '/tmp/handoff-<session_id>.jsonl' | head -20
+jq -r '.messages[] | "\(.role): \([.parts[]? | .text // ""] | join(" "))"' '/tmp/handoff-<session_id>.jsonl' | tail -100
 ```
 
 If neither shape works, fall back to the Read tool on the JSON file and locate the message array by inspection.

@@ -146,7 +146,7 @@ function unquotedPlaceholders(markdown) {
   const lines = [
     ...[...markdown.matchAll(/^ *```.*\n([\s\S]*?)^ *```/gm)].flatMap((block) => block[1].split('\n')),
     ...[...markdown.matchAll(/`([^`\n]+)`/g)].map((span) => span[1]),
-  ].filter((line) => /^\s*(\$ )?([A-Z_]+=\S+ )*(cat|cd|entire|git|grep) /.test(line));
+  ].filter((line) => /^\s*(\$ )?([A-Z_]+=\S+ )*(cat|cd|entire|git|grep|jq) /.test(line));
   return lines.filter((line) => [...line.replace(/'[^']*'/g, '').matchAll(/<([^<>]+)>/g)]
     .some(([, name]) => !SAFE_UNQUOTED.includes(name)));
 }
