@@ -159,13 +159,15 @@ sessions, docs, and history. Use it for task context and recorded decisions:
 entire brain brief "<task>" --json
 entire brain recall "<question>" --json
 entire brain entities history <Name> --json
-entire brain remember "<memory>" --json
+entire brain remember "<memory>" --path <category.subcategory.type> --json
 ```
 
 `brief` gathers context for a task, `recall` returns durable memories
 (decisions, rejected approaches, invariants, gotchas), and `entities history`
 maps a symbol to the checkpoints and sessions that changed it. Run `remember`
-only when the user asks you to record something.
+only when the user asks you to record something, and always with `--path` (for
+example `preferences.coding.style`): without it, Brain starts another coding
+agent to pick one.
 
 For the full operating guides, run `entire graph agent-guide` and
 `entire brain agent-guide`. Checkpoint transcripts remain the source of

@@ -121,6 +121,14 @@ test('the flags that keep auto-merge off exist', async () => {
   }
 });
 
+test('remember is never shown without --path, which would start another agent', () => {
+  const commands = [...markdownFiles('skills'), ...markdownFiles('devin')]
+    .flatMap((file) => commandsIn(readFileSync(path.join(root, file), 'utf8')))
+    .filter((command) => command.startsWith('brain remember'));
+  assert.ok(commands.length > 1);
+  for (const command of commands) assert.match(command, / --path /);
+});
+
 // Commands from newer CLIs that the rule covers without naming them. When this
 // test finds another, decide which limit in the rule fits it.
 const COVERED_UNNAMED = ['personal-repo'];
