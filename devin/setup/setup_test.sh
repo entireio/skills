@@ -532,28 +532,32 @@ test_install_capture() {
 
   local records="$T/clone/.git/entire-devin"
   # Work that no checkpoint has. The advice must come in an order that keeps it.
-  event="${event//some-session/late-session}"
-  echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"first words\"}" | entire hooks devin user-prompt-submit
-  echo late >late.txt
-  echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
+  turn() {
+    local event='"session_id":"'"$1"'","prompt_id":"p1","cwd":"'"$PWD"'"'
+    echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"words of $1\"}" | entire hooks devin user-prompt-submit
+    echo "$1" >"$1.txt"
+    echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
+  }
+  saved() { entire checkpoint explain "$(git log -1 --format=%B | sed -n 's/^Entire-Checkpoint: //p')" --full --no-pager </dev/null 2>&1; }
+  turn right-order
   run entire devin uninstall; rc 1; has "$OUT" "entire agent remove devin"; hasnt "$OUT" "disable --uninstall"
-  run entire agent remove devin; rc 1; has "$OUT" "late-session"
-  cp -a "$T/clone" "$T/saved"
-  (cd "$T/saved" && git add late.txt && git commit -qm late && git log -1 --format=%B) >"$T/message"
-  has "$(cat "$T/message")" "Entire-Checkpoint: "
+  run entire agent remove devin; rc 1; has "$OUT" "right-order"
+  git add right-order.txt
+  git commit -qm "right order"
+  has "$(saved)" "words of right-order"
 
   # In the other order the Git hooks are gone, and a commit saves nothing. The
   # message must give the way back.
+  turn wrong-order
   run entire disable --uninstall --force; rc 1
   run entire devin uninstall; rc 1; has "$OUT" "A commit alone is not enough"; has "$OUT" "entire session attach <session id> --agent devin"
   entire enable --agent devin --telemetry=false </dev/null >/dev/null 2>&1
-  git add late.txt
-  git commit -qm late
+  git add wrong-order.txt
+  git commit -qm "wrong order"
   hasnt "$(git log -1 --format=%B)" "Entire-Checkpoint: "
-  [ -f "$records/late-session.jsonl" ] || fail "the file is not named after the session"
-  run entire session attach late-session --agent devin --force; rc 0
-  has "$(git log -1 --format=%B)" "Entire-Checkpoint: "
-  has "$(entire checkpoint explain "$(git log -1 --format=%B | sed -n 's/^Entire-Checkpoint: //p')" --full --no-pager </dev/null 2>&1)" "first words"
+  [ -f "$records/wrong-order.jsonl" ] || fail "the file is not named after the session"
+  run entire session attach wrong-order --agent devin --force; rc 0
+  has "$(saved)" "words of wrong-order"
 
   # Uninstall in a repository with the agent's files asks for a choice first.
   [ -n "$(ls -A "$records")" ] || fail "the agent keeps its files somewhere else now"
@@ -682,6 +686,10 @@ test_uninstall_deletes_session_records() {
   run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is a link"
   [ -e "$T/other/file" ] && [ -L "$records" ] || fail "followed or removed the link"
   rm "$records"
+  ln -s "$T/missing" "$records"
+  run "$HERE/setup.sh" uninstall; rc 1; has "$OUT" "has working files"
+  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is a link"
+  rm "$records"
 
   # Deleting fails, or a running session writes the files again.
   mkdir "$records"
@@ -691,13 +699,30 @@ test_uninstall_deletes_session_records() {
   run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is back"
 }
 
+test_capture_build_is_controlled() {
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  # shellcheck disable=SC2016
+  stub go 'case "$1" in
+env) echo go1.26.0 ;;
+build)
+  echo "os=$GOOS arch=$GOARCH work=$GOWORK flags=$GOFLAGS" >"'"$T"'/build"
+  while [ "$1" != -o ]; do shift; done
+  printf "#!/bin/sh\necho \"{\\\"name\\\": \\\"other\\\"}\"\n" >"$2"
+  chmod +x "$2" ;;
+esac'
+  run env GOOS=plan9 GOARCH=arm GOWORK=/some/go.work GOFLAGS=-mod=mod entire-devin install-capture; rc 1
+  has "$OUT" "was built but does not run"
+  [ "$(cat "$T/build")" = "os= arch= work=off flags=-mod=readonly -modcacherw" ] || fail "built with the caller's settings" "$(cat "$T/build")"
+  [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "installed the wrong program"
+}
+
 test_capture_agent_of_another_commit_is_refused() {
   "$HERE/setup.sh" install >/dev/null 2>&1
   stub go 'echo go1.26.0'
   # shellcheck disable=SC2016
   stub git 'case "$*" in *" rev-parse FETCH_HEAD") echo 0000 ;; *" fetch "*) [ -z "$OFFLINE" ] ;; *) exec '"$(command -v git)"' "$@" ;; esac'
   run entire-devin install-capture; rc 1; has "$OUT" "not the pinned commit"
-  OFFLINE=1 run entire-devin install-capture; rc 1; has "$OUT" "could not download"; has "$OUT" "network policy"
+  OFFLINE=1 run entire-devin install-capture; rc 1; has "$OUT" "could not download"; has "$OUT" "network policy"; has "$OUT" "entire-devin install-capture"
   [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "something was installed"
   echo mine >"$PREFIX/bin/entire-agent-devin"
   run entire-devin install-capture; rc 1; has "$OUT" "already exists"

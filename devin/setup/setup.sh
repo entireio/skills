@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=a3f11a1cf4f6c462edb858987fa75da54e45346a
+CAPTURE_COMMIT=826d69c87992f6612f1a1a5e5a4a43560558b62b
 
 digest() {
   case "$1" in
@@ -551,6 +551,8 @@ installed_capture_is_current() {
 # Temporary, until entire-agent-devin has a release to download.
 cmd_install_capture() {
   local version source
+  # The CLI hides certificate variables from plugins.
+  local certificate="If your network uses its own certificate, run: entire-devin install-capture. The hyphen matters."
   [ $# -eq 0 ] || die "install-capture takes no options." "Run: entire devin install-capture"
   platform >/dev/null
   { find_install && [ -x "$LIB/bin/entire" ]; } ||
@@ -573,7 +575,7 @@ cmd_install_capture() {
     source="$TMP/source"
     git init -q "$source"
     git -C "$source" fetch -q --depth 1 https://github.com/entireio/external-agents "$CAPTURE_COMMIT" </dev/null ||
-      die "could not download the Devin capture agent." "Allow github.com in the network policy. Then run this again."
+      die "could not download the Devin capture agent." "Allow github.com in the network policy. Then run this again. $certificate"
     [ "$(git -C "$source" rev-parse FETCH_HEAD)" = "$CAPTURE_COMMIT" ] ||
       die "the download is not the pinned commit. Nothing was installed." \
         "Do not work around this. Report it at https://github.com/entireio/skills/issues"
@@ -585,7 +587,7 @@ cmd_install_capture() {
         GOCACHE="$TMP/cache" GOMODCACHE="$TMP/modules" \
         go build -trimpath -buildvcs=false -o "$TMP/entire-agent-devin" ./cmd/entire-agent-devin) </dev/null ||
       die "could not build the Devin capture agent." \
-        "Allow proxy.golang.org and sum.golang.org in the network policy. Then run this again."
+        "Allow proxy.golang.org and sum.golang.org in the network policy. Then run this again. $certificate"
     grep -Eq '"name": *"devin"' <<<"$("$TMP/entire-agent-devin" info 2>/dev/null)" ||
       die "the Devin capture agent was built but does not run. Nothing was installed." "Report it at https://github.com/entireio/skills/issues"
     install_file "$TMP/entire-agent-devin" entire-agent-devin
@@ -1051,8 +1053,9 @@ Removed the Entire tools that this script installed.
 
 Not removed:
   - Entire's settings and hooks in each repository where "entire disable
-    --uninstall" did not run or did not finish. Commits and pushes work there, but each commit prints
-    that Entire is missing. To remove them, install Entire again first.
+    --uninstall" did not run or did not finish. Commits and pushes work there,
+    but each commit prints that Entire is missing. To remove them, install
+    Entire again first.
   - Your sign-in, and the data and caches that Entire, Brain, and Graph saved in
     your home directory.
   - The Entire steps in your Devin blueprint. Delete them, or the next build
