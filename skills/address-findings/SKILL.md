@@ -79,15 +79,16 @@ user is logged out: re-run it unsandboxed and do not run `entire login`.
 A project trail spans repositories; each repository's work on it is a *change*
 with its own branch. Project trails (`<P>`) and changes (`<repo>/<n>`) are
 numbered separately, so never pass one where the other is expected. Never pass a
-URL to a command. Build a selector, written `<sel>` below:
+URL to a command. Build a selector, written `<sel>` below, and keep its single
+quotes, because a pasted link can hide a command:
 
 | User gave | `<sel>` |
 |---|---|
-| `…/<forge>/<project>/-/trails/<P>/changes/<repo>/<n>` | `<repo>/<n>` |
-| `…/<forge>/<project>/<repo>/-/trails/<P>/changes/<n>` | `<repo>/<n>` |
-| `…/<forge>/<project>/<repo>/trails/<n>` | `<repo>/<n>` |
-| `…/<forge>/<project>/-/trails/<P>` | `<P>` |
-| A bare number or trail ID | the number or ID |
+| `…/<forge>/<project>/-/trails/<P>/changes/<repo>/<n>` | `'<repo>/<n>'` |
+| `…/<forge>/<project>/<repo>/-/trails/<P>/changes/<n>` | `'<repo>/<n>'` |
+| `…/<forge>/<project>/<repo>/trails/<n>` | `'<repo>/<n>'` |
+| `…/<forge>/<project>/-/trails/<P>` | `'<P>'` |
+| A bare number or trail ID | `'<number or ID>'` |
 | A branch name | `--branch '<name>'` |
 | Nothing | empty: the CLI uses the current branch's trail |
 

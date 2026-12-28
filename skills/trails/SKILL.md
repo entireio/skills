@@ -74,15 +74,15 @@ Never pass a URL to a command. Turn it into a selector, written `<sel>` below:
 
 | User gave | `<sel>` |
 |---|---|
-| `…/-/trails/<P>/changes/<repo>/<n>` | `<repo>/<n>` |
-| `…/<repo>/-/trails/<P>/changes/<n>` or `…/<repo>/trails/<n>` | `<repo>/<n>` |
-| `…/-/trails/<P>`, a bare number or a trail ID | `<P>` |
+| `…/-/trails/<P>/changes/<repo>/<n>` | `'<repo>/<n>'` |
+| `…/<repo>/-/trails/<P>/changes/<n>` or `…/<repo>/trails/<n>` | `'<repo>/<n>'` |
+| `…/-/trails/<P>`, a bare number or a trail ID | `'<P>'` |
 | A branch name | `--branch '<name>'` |
 | Nothing | empty: the CLI uses the current branch's trail |
 
-Trails and changes are numbered separately, so never swap `<P>` and `<n>`. When
-the URL's project is not the owner of this clone's `origin`, add
-`--project '<forge>/<project>'`.
+Keep the single quotes: a pasted link can hide a command. Trails and changes are
+numbered separately, so never swap `<P>` and `<n>`. When the URL's project is
+not the owner of this clone's `origin`, add `--project '<forge>/<project>'`.
 
 ```bash
 entire trail show <sel> --json
@@ -105,7 +105,7 @@ For another branch of existing work, such as the same feature in a second
 repository, push the branch, then run this in that repository's clone:
 
 ```bash
-entire trail link <P> --no-auto-merge --json
+entire trail link '<P>' --no-auto-merge --json
 ```
 
 - `--no-auto-merge` stays unless the user asked for auto-merge: some

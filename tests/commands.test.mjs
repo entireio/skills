@@ -140,7 +140,7 @@ test('remember is never shown without --path, which would start another agent', 
 // Text, names and ids can come from someone else, and unquoted or in double quotes
 // the shell runs commands hidden in them. These placeholders stand for numbers,
 // fixed words, or a selector that the skill explains.
-const SAFE_UNQUOTED = ['sel', 'P', 'n', 'N', 'start', 'end', 'high|medium|low', 'agent', 'command', 'category.subcategory.type'];
+const SAFE_UNQUOTED = ['sel', 'n', 'N', 'start', 'end', 'high|medium|low', 'agent', 'command', 'category.subcategory.type'];
 
 function unquotedPlaceholders(markdown) {
   const lines = [
@@ -158,6 +158,15 @@ test('commands put every placeholder for text, a name or an id in single quotes'
   // Not devin/setup: a person types those commands, with their own repository's name.
   for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('devin/rules')]) {
     assert.deepEqual(unquotedPlaceholders(readFileSync(path.join(root, file), 'utf8')), [], file);
+  }
+});
+
+test('the selector tables quote every selector built from a link', () => {
+  for (const skill of ['trails', 'address-findings']) {
+    const rows = readFileSync(path.join(root, 'skills', skill, 'SKILL.md'), 'utf8').split('\n')
+      .filter((line) => line.startsWith('| `…'));
+    assert.ok(rows.length > 2, skill);
+    for (const row of rows) assert.match(row, /\| `'[^`']+'` \|$/, skill);
   }
 });
 
