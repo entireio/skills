@@ -57,16 +57,18 @@ Do not print `Entire Recall:` until at least one search has succeeded.
 4. Run searches in parallel:
 
 ```bash
-entire search "<original task phrasing>" --json --limit 15 --date month
-entire search "<alternate phrasing>" --json --limit 15 --date month
+entire search '<original task phrasing>' --json --limit 15 --date month
+entire search '<alternate phrasing>' --json --limit 15 --date month
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Results are scoped to the current repository by default. If the task plausibly happened in another repo — infrastructure or deploy repos, another service in the stack, a fleet-wide change, or phrasing that names systems this repo does not contain — add `--all-repos` to both searches up front instead of waiting for zero hits.
 
 If the Entire Brain plugin is installed (`entire brain version` exits 0), run this in parallel with the searches:
 
 ```bash
-entire brain recall "<original task phrasing>" --json
+entire brain recall '<original task phrasing>' --json
 ```
 
 It returns durable memories under `facts[]`, each with an `id`, a `kind` (decision, invariant, gotcha, preference, convention), `text`, and `provenance` (commit and session). Decisions and rejected approaches feed "What worked"; invariants and gotchas feed "Gotchas". If `blind_spot` says matching memories exist on other branches, re-run once with `--branch <branch>`. If the command fails or returns no facts, continue with search alone.

@@ -88,7 +88,7 @@ module" or "explore how auth works" — use this flow:
 
 1. **Identify key files** in the target area (entry points, main types, core
    functions). With Entire Graph installed, start with
-   `entire graph query --repo . --head --format agent --query "<area>"`.
+   `entire graph query --repo . --head --format agent --query '<area>'`.
 
 2. **Check for checkpoint coverage** on each key file:
 
@@ -124,6 +124,9 @@ entire checkpoint explain --commit <sha> --no-pager
 
 ## Optional Plugins: Entire Graph and Entire Brain
 
+Keep the single quotes in the commands below: inside double quotes the shell
+would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
+
 Two official Entire CLI plugins add context the core commands do not. Check
 which are installed once per task:
 
@@ -139,7 +142,7 @@ plugin yourself; if one is missing and would help, tell the user it exists.
 repository. Use it to find code and code relationships instead of grep:
 
 ```bash
-entire graph query --repo . --profile full --head --format agent --max-context-bytes 4096 --query "<task>"
+entire graph query --repo . --profile full --head --format agent --max-context-bytes 4096 --query '<task>'
 entire graph def --repo . --head --max-context-bytes 4096 <Name>
 entire graph neighbors --repo . --head --format agent --max-context-bytes 4096 --symbol <Name> --direction in
 entire graph impact --repo . --head --max-context-bytes 4096 --symbol <Name>
@@ -157,10 +160,10 @@ that nothing calls a symbol.
 sessions, docs, and history. Use it for task context and recorded decisions:
 
 ```bash
-entire brain brief "<task>" --json
-entire brain recall "<question>" --json
+entire brain brief '<task>' --json
+entire brain recall '<question>' --json
 entire brain entities history <Name> --json
-entire brain remember "<memory>" --path <category.subcategory.type> --json
+entire brain remember '<memory>' --path <category.subcategory.type> --json
 ```
 
 `brief` gathers context for a task, `recall` returns durable memories

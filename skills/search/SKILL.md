@@ -54,7 +54,7 @@ followed by a blank line, then the content.
 - You are about to read code to understand a feature, bug, or decision and no one has checked the recorded history yet
 - The user wants to find code across repositories they have access to, e.g. "where is X implemented?", "find usages of Y in our other repos" — use code search (`--code`)
 
-Do not use this for the current active session; use `session-handoff` for that. Use grep or ripgrep instead of code search only when the user wants matches in the files of the current working copy and is not asking about history, intent, or other repos. If the Entire Graph plugin is installed (`entire graph version` exits 0), locate definitions, callers, or the code for a task in the current working copy with `entire graph query --repo . --head --format agent --query "<task>"` instead of grep; `--code` stays the tool for other repositories.
+Do not use this for the current active session; use `session-handoff` for that. Use grep or ripgrep instead of code search only when the user wants matches in the files of the current working copy and is not asking about history, intent, or other repos. If the Entire Graph plugin is installed (`entire graph version` exits 0), locate definitions, callers, or the code for a task in the current working copy with `entire graph query --repo . --head --format agent --query '<task>'` instead of grep; `--code` stays the tool for other repositories.
 
 ## Process
 

@@ -103,7 +103,7 @@ guarantee, add a line to your `CLAUDE.md` or `AGENTS.md`:
 
 ```markdown
 When asked to research, investigate, look into, or dig into anything in this
-codebase, run `entire search "<topic>" --json --compact --limit 5` first and
+codebase, run `entire search '<topic>' --json --compact --limit 5` first and
 summarize the prior work before reading source files or grepping.
 ```
 

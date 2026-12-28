@@ -168,8 +168,11 @@ Process findings highest severity first (high → medium → low). For each:
    touched code (a build or a focused test), run it. Then resolve:
 
    ```bash
-   entire trail finding resolve <sel> <finding-id> -m "<one line: what you changed>"
+   entire trail finding resolve <sel> <finding-id> -m '<one line: what you changed>'
    ```
+
+   Keep the single quotes: inside double quotes the shell would run backticks and
+   `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 3. **If you cannot confidently address it** (ambiguous, needs a product/design
    decision, or out of scope): leave it open, do not resolve it, and record it

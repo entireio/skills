@@ -141,8 +141,11 @@ relations can be incomplete: an empty caller list is not proof that nothing call
 For up to 3 of the most-changed files:
 
 ```bash
-entire brain recall "<what the change does>" --locus <path> --json
+entire brain recall '<what the change does>' --locus '<path>' --json
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and
+`$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Recall ranks decisions, rejected approaches, invariants, and gotchas first. A change that
 contradicts one is a finding; quote the memory in the `Intent:` line. Treat memories as

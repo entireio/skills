@@ -66,14 +66,16 @@ cat "$(git rev-parse --path-format=absolute --git-common-dir)/entire-sessions/<s
 If the user describes a repeated workflow but does not give a session or checkpoint, search Entire history with terms from the target:
 
 ```bash
-entire search "<workflow terms>" --json
+entire search '<workflow terms>' --json
 ```
 
 Use repo, branch, author, or date filters when the user provides them:
 
 ```bash
-entire search "<workflow terms>" --json --repo owner/name --branch branch-name --author "Name" --date month
+entire search '<workflow terms>' --json --repo owner/name --branch branch-name --author 'Name' --date month
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Interpret search results carefully:
 

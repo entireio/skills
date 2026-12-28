@@ -58,8 +58,10 @@ Do not print `Entire Replay:` until at least the target-resolution search has su
 - **Topic replay** (most common, e.g. "how the v2 checkpoints feature was built"):
 
 ```bash
-entire search "<topic>" --json --limit 30 --date month
+entire search '<topic>' --json --limit 30 --date month
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Sort the hits chronologically (ascending) by checkpoint timestamp.
 
@@ -74,7 +76,7 @@ entire dispatch --since 7d --voice neutral
 Pick the most recurring nouns from the dispatch as seed terms, then run focused searches in parallel:
 
 ```bash
-entire search "<seed term>" --json --date week --limit 30
+entire search '<seed term>' --json --date week --limit 30
 ```
 
 Sort hits chronologically (ascending).

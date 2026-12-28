@@ -137,6 +137,23 @@ test('remember is never shown without --path, which would start another agent', 
   for (const command of commands) assert.match(command, / --path /);
 });
 
+// In double quotes the shell runs backticks and $(...), so a quoted finding could run a command.
+test('no command puts a placeholder for text in double quotes', () => {
+  const inDoubleQuotes = /"[^"]*<[^>"]+>[^"]*"/;
+  const commands = (markdown) => [
+    ...[...markdown.matchAll(/^ *```.*\n([\s\S]*?)^ *```/gm)].flatMap((block) => block[1].split('\n')),
+    ...[...markdown.matchAll(/`([^`\n]+)`/g)].map((span) => span[1]),
+  ].filter((line) => /^\s*(\$ )?([A-Z_]+=\S+ )*(cd|entire|git|grep) /.test(line));
+  assert.ok(inDoubleQuotes.test(commands('```bash\nentire trail finding reply 4 -m "<answer>"\n```')[0]));
+  for (const file of ['README.md', ...markdownFiles('skills'), ...markdownFiles('devin')]) {
+    const text = readFileSync(path.join(root, file), 'utf8');
+    assert.deepEqual(commands(text).filter((line) => inDoubleQuotes.test(line)), [], file);
+    if (file.endsWith('SKILL.md') && commands(text).some((line) => /'<[^>]+>'/.test(line))) {
+      assert.match(text, /[Ww]rite each `'`[^.]* as `'\\''`/, `${file} doesn't say how to write a ' in the text`);
+    }
+  }
+});
+
 // Commands from newer CLIs that the rule covers without naming them. When this
 // test finds another, decide which limit in the rule fits it.
 const COVERED_UNNAMED = ['personal-repo'];

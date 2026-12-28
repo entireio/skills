@@ -82,8 +82,11 @@ If the user gave a path and a snippet:
   matching to find candidate locations:
 
 ```bash
-grep -n -F -- "<distinctive snippet line>" "<path>"
+grep -n -F -- '<distinctive snippet line>' '<path>'
 ```
+
+  Keep the single quotes: inside double quotes the shell would run backticks and
+  `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 - Read the small candidate windows around each hit, not the whole file unless the file is
   already small or the search produces too many candidates to inspect efficiently.
@@ -106,7 +109,7 @@ name, or approximate range.
 Run:
 
 ```bash
-git blame --porcelain -L <start>,<end> -- "<path>"
+git blame --porcelain -L <start>,<end> -- '<path>'
 ```
 
 If the command fails because the file is untracked, mark the whole target range as an untracked
