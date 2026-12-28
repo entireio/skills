@@ -137,20 +137,34 @@ test('remember is never shown without --path, which would start another agent', 
   for (const command of commands) assert.match(command, / --path /);
 });
 
-// In double quotes the shell runs backticks and $(...), so a quoted finding could run a command.
-test('no command puts a placeholder for text in double quotes', () => {
-  const inDoubleQuotes = /"[^"]*<[^>"]+>[^"]*"/;
-  const commands = (markdown) => [
+// Text, names and ids can come from someone else, and unquoted or in double quotes
+// the shell runs commands hidden in them. These placeholders stand for numbers,
+// fixed words, or a selector that the skill explains.
+const SAFE_UNQUOTED = ['sel', 'P', 'n', 'N', 'start', 'end', 'high|medium|low', 'agent', 'command', 'category.subcategory.type'];
+
+function unquotedPlaceholders(markdown) {
+  const lines = [
     ...[...markdown.matchAll(/^ *```.*\n([\s\S]*?)^ *```/gm)].flatMap((block) => block[1].split('\n')),
     ...[...markdown.matchAll(/`([^`\n]+)`/g)].map((span) => span[1]),
-  ].filter((line) => /^\s*(\$ )?([A-Z_]+=\S+ )*(cd|entire|git|grep) /.test(line));
-  assert.ok(inDoubleQuotes.test(commands('```bash\nentire trail finding reply 4 -m "<answer>"\n```')[0]));
-  for (const file of ['README.md', ...markdownFiles('skills'), ...markdownFiles('devin')]) {
+  ].filter((line) => /^\s*(\$ )?([A-Z_]+=\S+ )*(cat|cd|entire|git|grep) /.test(line));
+  return lines.filter((line) => [...line.replace(/'[^']*'/g, '').matchAll(/<([^<>]+)>/g)]
+    .some(([, name]) => !SAFE_UNQUOTED.includes(name)));
+}
+
+test('commands put every placeholder for text, a name or an id in single quotes', () => {
+  assert.deepEqual(unquotedPlaceholders('```bash\nentire trail finding reply 4 -m "<answer>"\ngit diff <base>..HEAD\n'
+    + "git diff '<base>..HEAD'\nentire trail show <sel>\n```\nRun `git log -- <file>`.\n"),
+  ['entire trail finding reply 4 -m "<answer>"', 'git diff <base>..HEAD', 'git log -- <file>']);
+  // Not devin/setup: a person types those commands, with their own repository's name.
+  for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('devin/rules')]) {
+    assert.deepEqual(unquotedPlaceholders(readFileSync(path.join(root, file), 'utf8')), [], file);
+  }
+});
+
+test('a skill that takes free text says how to write a quote in it', () => {
+  for (const file of [...markdownFiles('skills'), 'devin/rules/entire.md']) {
     const text = readFileSync(path.join(root, file), 'utf8');
-    assert.deepEqual(commands(text).filter((line) => inDoubleQuotes.test(line)), [], file);
-    if (file.endsWith('SKILL.md') && commands(text).some((line) => /'<[^>]+>'/.test(line))) {
-      assert.match(text, /[Ww]rite each `'`[^.]* as `'\\''`/, `${file} doesn't say how to write a ' in the text`);
-    }
+    if (/ '<[^'>]* [^'>]*>'/.test(text)) assert.match(text, /[Ww]rite (each|a) `'`[^.]* as `'\\''`/, file);
   }
 });
 

@@ -82,7 +82,7 @@ Never pass a URL to a command. Turn it into a selector, written `<sel>` below:
 
 Trails and changes are numbered separately, so never swap `<P>` and `<n>`. When
 the URL's project is not the owner of this clone's `origin`, add
-`--project <forge>/<project>`.
+`--project '<forge>/<project>'`.
 
 ```bash
 entire trail show <sel> --json
@@ -133,8 +133,8 @@ a person wrote. Leave status, priority and assignees alone unless asked.
 
 ```bash
 entire trail finding list <sel> --json --status open
-entire trail finding show <sel> <finding-id>
-entire trail finding reply <sel> <finding-id> -m '<answer>'
+entire trail finding show <sel> '<finding-id>'
+entire trail finding reply <sel> '<finding-id>' -m '<answer>'
 ```
 
 - The list leaves out findings on code that has changed since. Add

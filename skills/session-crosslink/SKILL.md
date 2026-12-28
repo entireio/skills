@@ -84,7 +84,7 @@ If the candidate set is empty, ask the user which repos to crosslink.
 `entire session attach` previews itself. Run it **without** `--force` in each candidate repo:
 
 ```bash
-cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach <session-id> --agent <agent>
+cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach '<session-id>' --agent <agent>
 ```
 
 Keep the single quotes around the path, here and below: inside double quotes the shell would run backticks and `$(...)` in it. Write each `'` in the path as `'\''` (`''` in PowerShell).
@@ -158,7 +158,7 @@ Then ask: "Attach session `<id>` to the would_* rows? `already_linked` and error
 For each row the user confirmed where `action` starts with `would_`:
 
 ```bash
-cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach <session-id> --agent <agent> --force
+cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach '<session-id>' --agent <agent> --force
 ```
 
 Skip `already_linked` and `error:` rows.

@@ -83,12 +83,12 @@ entire search '<query>' --json --compact --limit 5 --repo 'owner/name' --branch 
 3. To drill into a hit, pass its `id` (checkpoint ID or commit SHA, auto-detected) to:
 
 ```bash
-entire checkpoint explain <id> --no-pager
+entire checkpoint explain '<id>' --no-pager
 ```
 
 - Add `--full` to pull the checkpoint's entire session transcript; if `--full` fails, fall back to `--raw-transcript`
 - For a checkpoint or commit hit from another repo, add `--repo gh/<owner>/<repo>` for a GitHub repo or `--repo et/<project>/<repo>` for an Entire-native repo. The hit's `repo` field has no forge prefix, so add it; a bare `owner/name` is rejected with "forge prefix is required". Pass the hit's full `id` (a checkpoint ID or full commit SHA, never a prefix); the checkpoint must have been pushed. If the flag is unknown (versions before 0.10.0) or explain finds nothing, do not retry — answer from the compact fields instead
-- For a session hit on the current branch, bridge with `entire checkpoint explain --session <id>`, which lists that session's checkpoints; explain one of those
+- For a session hit on the current branch, bridge with `entire checkpoint explain --session '<id>'`, which lists that session's checkpoints; explain one of those
 - repo and pr hits (and sessions or commits from other repos or branches) cannot be explained — summarize them from the compact fields alone
 
 ## Code Search

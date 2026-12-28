@@ -82,13 +82,13 @@ Pick 3-5 anchor checkpoints. **Prefer diversity** over near-duplicates: spread a
 6. For each anchor in parallel:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 If `--full` fails for an anchor, fall back to:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 If a fallback also fails, drop that anchor and use the next-best candidate from the search results.

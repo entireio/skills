@@ -89,7 +89,7 @@ Sort hits chronologically (ascending).
 5. Read transcripts lazily — only fetch the next step's transcript when the user is about to see it. For step 1:
 
 ```bash
-entire checkpoint explain --checkpoint <step-1-id> --full --no-pager
+entire checkpoint explain --checkpoint '<step-1-id>' --full --no-pager
 ```
 
 Fall back to `--raw-transcript` if `--full` fails.

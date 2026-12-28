@@ -88,16 +88,16 @@ URL to a command. Build a selector, written `<sel>` below:
 | `…/<forge>/<project>/<repo>/trails/<n>` | `<repo>/<n>` |
 | `…/<forge>/<project>/-/trails/<P>` | `<P>` |
 | A bare number or trail ID | the number or ID |
-| A branch name | `--branch <name>` |
+| A branch name | `--branch '<name>'` |
 | Nothing | empty: the CLI uses the current branch's trail |
 
 Pass `<sel>` as the first argument after the subcommand (for example
-`entire trail finding apply <sel> <finding-id>`); a branch selector goes in as
-the `--branch <name>` flag instead. Do not pass a branch name as the trail
+`entire trail finding apply <sel> '<finding-id>'`); a branch selector goes in as
+the `--branch '<name>'` flag instead. Do not pass a branch name as the trail
 itself: the CLI rejects it.
 
 When the URL's `<project>` is not the owner of this clone's `origin` remote, add
-`--project <forge>/<project>` (for example `--project et/acme` or
+`--project '<forge>/<project>'` (for example `--project et/acme` or
 `--project gh/acme`). If you cannot build a selector, stop and ask the user for
 the trail URL or number.
 
@@ -150,7 +150,7 @@ Process findings highest severity first (high → medium → low). For each:
 1. **If it has a suggested unified-diff change**, dry-run it first:
 
    ```bash
-   entire trail finding apply <sel> <finding-id> --check
+   entire trail finding apply <sel> '<finding-id>' --check
    ```
 
    If it applies cleanly **and passes the scope check in rule 6**, apply and
@@ -159,7 +159,7 @@ Process findings highest severity first (high → medium → low). For each:
    manual path below.
 
    ```bash
-   entire trail finding apply <sel> <finding-id> --resolve
+   entire trail finding apply <sel> '<finding-id>' --resolve
    ```
 
 2. **Otherwise** (no patch, the patch conflicts, or the fix needs reasoning):
@@ -168,7 +168,7 @@ Process findings highest severity first (high → medium → low). For each:
    touched code (a build or a focused test), run it. Then resolve:
 
    ```bash
-   entire trail finding resolve <sel> <finding-id> -m '<one line: what you changed>'
+   entire trail finding resolve <sel> '<finding-id>' -m '<one line: what you changed>'
    ```
 
    Keep the single quotes: inside double quotes the shell would run backticks and
@@ -198,10 +198,10 @@ Remind the user the changes are uncommitted and ready for review.
   unavailable; do not fabricate findings.
 - **Trail not found** → tell the user to check the URL or number. A bare number
   is read as a project trail; for a change, use `<repo>/<n>`. To browse trails,
-  suggest `entire trail list --project <forge>/<project>` (`--project` is
+  suggest `entire trail list --project '<forge>/<project>'` (`--project` is
   required).
 - **Branch name rejected** ("use a project trail ID or number; select a branch
-  with --branch") → pass the branch as `--branch <name>`, not as the trail.
+  with --branch") → pass the branch as `--branch '<name>'`, not as the trail.
 - **Wrong branch** → stop with the checkout instruction (step 4).
 - **Patch does not apply** → fall back to a manual edit; if you cannot fix it
   confidently, leave the finding open and report it.

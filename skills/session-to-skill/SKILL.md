@@ -54,13 +54,13 @@ If the user gives a checkpoint ID, skip to checkpoint expansion.
 If the user gives a session ID, read its metadata with:
 
 ```bash
-entire session info <session-id> --json
+entire session info '<session-id>' --json
 ```
 
 It reports `agent`, `status`, `started_at`, `turns`, and, when known, `last_active`, `last_prompt`, and `files_touched`. If the command fails, read the state file directly from the git common directory (shared by every worktree):
 
 ```bash
-cat "$(git rev-parse --path-format=absolute --git-common-dir)/entire-sessions/<session-id>.json"
+cat "$(git rev-parse --path-format=absolute --git-common-dir)/entire-sessions/"'<session-id>.json'
 ```
 
 If the user describes a repeated workflow but does not give a session or checkpoint, search Entire history with terms from the target:
@@ -114,13 +114,13 @@ I will ignore metadata-only or one-off edit sessions unless you want them includ
 For a checkpoint, run:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 If full output fails and the user wants more detail, fall back to:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 For an active or current session, read its metadata with `entire session current --json`, then stream its transcript to a file:
@@ -129,21 +129,21 @@ For an active or current session, read its metadata with `entire session current
 entire session current --transcript > /tmp/skill-src-current.jsonl
 ```
 
-For another session, use `entire session info <session-id> --transcript > /tmp/skill-src-<session-id>.jsonl`. Use the resulting file as `<transcript_path>` below.
+For another session, use `entire session info '<session-id>' --transcript > '/tmp/skill-src-<session-id>.jsonl'`. Use the resulting file as `<transcript_path>` below.
 
 If these commands fail, use the session metadata fallback directly: inspect `$(git rev-parse --path-format=absolute --git-common-dir)/entire-sessions/*.json`, pick the relevant session by `last_interaction_time`, `started_at`, `agent_type`, or the user's requested agent, then extract `transcript_path`.
 
 When reading a raw transcript, extract relevant conversation and tool-call lines without dumping them to the user:
 
 ```bash
-grep -E '"type":"(message|function_call|user|assistant)"' <transcript_path> | cut -c1-2000
+grep -E '"type":"(message|function_call|user|assistant)"' '<transcript_path>' | cut -c1-2000
 ```
 
 For large transcripts, inspect the first prompts and final state first:
 
 ```bash
-grep -E '"type":"(message|function_call|user|assistant)"' <transcript_path> | head -40 | cut -c1-2000
-grep -E '"type":"(message|function_call|user|assistant)"' <transcript_path> | tail -160 | cut -c1-2000
+grep -E '"type":"(message|function_call|user|assistant)"' '<transcript_path>' | head -40 | cut -c1-2000
+grep -E '"type":"(message|function_call|user|assistant)"' '<transcript_path>' | tail -160 | cut -c1-2000
 ```
 
 If the session metadata lists files touched, inspect only files needed to understand durable conventions. Avoid broad repo exploration unless the skill target requires it.

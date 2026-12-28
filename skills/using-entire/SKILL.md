@@ -93,26 +93,26 @@ module" or "explore how auth works" — use this flow:
 2. **Check for checkpoint coverage** on each key file:
 
 ```bash
-git log --format='%H %s' -5 -- <file>
+git log --format='%H %s' -5 -- '<file>'
 ```
 
 Look for `Entire-Checkpoint:` trailers in the commit bodies:
 
 ```bash
-git log --format='%H %b' -5 -- <file> | grep -B1 'Entire-Checkpoint:'
+git log --format='%H %b' -5 -- '<file>' | grep -B1 'Entire-Checkpoint:'
 ```
 
 3. **Read intent for covered commits** — extract the checkpoint ID from the
    trailer, then use JSON output for non-interactive consumption:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --json --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --json --no-pager
 ```
 
 If you only have a commit hash (not a checkpoint ID), use:
 
 ```bash
-entire checkpoint explain --commit <sha> --no-pager
+entire checkpoint explain --commit '<sha>' --no-pager
 ```
 
 4. **Synthesize**: combine the recorded intent (from checkpoints) with the
@@ -143,10 +143,10 @@ repository. Use it to find code and code relationships instead of grep:
 
 ```bash
 entire graph query --repo . --profile full --head --format agent --max-context-bytes 4096 --query '<task>'
-entire graph def --repo . --head --max-context-bytes 4096 <Name>
-entire graph neighbors --repo . --head --format agent --max-context-bytes 4096 --symbol <Name> --direction in
-entire graph impact --repo . --head --max-context-bytes 4096 --symbol <Name>
-entire graph diff --base <ref> --head HEAD --json
+entire graph def --repo . --head --max-context-bytes 4096 '<Name>'
+entire graph neighbors --repo . --head --format agent --max-context-bytes 4096 --symbol '<Name>' --direction in
+entire graph impact --repo . --head --max-context-bytes 4096 --symbol '<Name>'
+entire graph diff --base '<ref>' --head HEAD --json
 ```
 
 `query` finds code for a description, `def` shows what a symbol is,
@@ -162,7 +162,7 @@ sessions, docs, and history. Use it for task context and recorded decisions:
 ```bash
 entire brain brief '<task>' --json
 entire brain recall '<question>' --json
-entire brain entities history <Name> --json
+entire brain entities history '<Name>' --json
 entire brain remember '<memory>' --path <category.subcategory.type> --json
 ```
 

@@ -147,7 +147,7 @@ that range was not already captured.
 For each unique commit SHA in that map, run exactly once:
 
 ```bash
-entire checkpoint explain --commit <commit-sha> --no-pager
+entire checkpoint explain --commit '<commit-sha>' --no-pager
 ```
 
 When there are multiple unique commits, run those independent commit lookups in parallel when
@@ -170,7 +170,7 @@ checkpoint, expand that checkpoint once and map the result back to every relevan
 For each unique checkpoint ID that needs more detail, run:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 Do not run raw transcript expansion automatically. If `--full` fails or is insufficient,
@@ -178,7 +178,7 @@ mark the affected ranges for current-code fallback analysis unless the user expl
 for raw transcript detail. Only when explicitly requested, run:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 Use the collected output to answer:

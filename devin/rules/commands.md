@@ -15,7 +15,7 @@ description: Which Entire command answers a question about recent activity, toke
 | What are other agents doing in this repository right now? | `entire session intents --json` |
 | Which experimental commands are there? | `entire labs` |
 | What changed in Entire, or when did a feature arrive? | `entire changelog --json`, or `entire changelog search '<words>'` |
-| Is there data no other command gives? | `entire api <path>`: internal, and can change without notice |
+| Is there data no other command gives? | `entire api '<path>'`: internal, and can change without notice |
 
 - `entire agent-help` has no entry for `blame` or `tokens`. Run
   `entire blame --help` and `entire tokens --help` for their flags.

@@ -58,7 +58,7 @@ If filtering still leaves zero entries (truly nothing in the list, even self), p
 If the session id contains anything other than letters, digits, `.`, `_` and `-`, stop and tell the user, because it goes into the shell commands below.
 
 ```bash
-entire session info <session_id> --transcript > /tmp/handoff-<session_id>.jsonl
+entire session info '<session_id>' --transcript > '/tmp/handoff-<session_id>.jsonl'
 ```
 
 Snapshot is bounded to the file size at command start. Output is JSONL for most agents and a single JSON document for Gemini CLI.
@@ -66,7 +66,7 @@ Snapshot is bounded to the file size at command start. Output is JSONL for most 
 If it fails because there is no local transcript (`has no transcript path recorded` is common for imported sessions, `transcript not found` for ended Devin sessions), and the session's list entry has a `last_checkpoint_id`, stream the stored copy instead:
 
 ```bash
-entire checkpoint explain <last_checkpoint_id> --transcript > /tmp/handoff-<session_id>.jsonl
+entire checkpoint explain '<last_checkpoint_id>' --transcript > '/tmp/handoff-<session_id>.jsonl'
 ```
 
 If that checkpoint has several sessions, add `--session-index <N>` for the entry in its `--json` `sessions` array that matches `session_id`.
@@ -76,8 +76,8 @@ If that checkpoint has several sessions, add `--session-index <N>` for the entry
 **JSONL agents** (Claude Code / Codex / Cursor / Copilot CLI / Factory AI Droid / OpenCode / Devin):
 
 ```bash
-grep -E '"type":"(message|function_call|user|assistant)"' /tmp/handoff-<session_id>.jsonl | cut -c1-2000 | head -20    # original task
-grep -E '"type":"(message|function_call|user|assistant)"' /tmp/handoff-<session_id>.jsonl | cut -c1-2000 | tail -100   # final state
+grep -E '"type":"(message|function_call|user|assistant)"' '/tmp/handoff-<session_id>.jsonl' | cut -c1-2000 | head -20    # original task
+grep -E '"type":"(message|function_call|user|assistant)"' '/tmp/handoff-<session_id>.jsonl' | cut -c1-2000 | tail -100   # final state
 ```
 
 **Gemini CLI** (single JSON document — no JSONL grep):
@@ -134,7 +134,7 @@ A one-bug-fix session might legitimately have only Task Overview + Current State
 ### Step 1: Enumerate sessions
 
 ```bash
-entire checkpoint explain <checkpoint-id> --json
+entire checkpoint explain '<checkpoint-id>' --json
 ```
 
 The envelope's `sessions` array lists every session that contributed. Multi-session checkpoints are common (parallel agents, retries, multi-phase work) and earlier sessions often carry the rationale, failed approaches, and user constraints that the latest session takes for granted.
@@ -144,14 +144,14 @@ The envelope's `sessions` array lists every session that contributed. Multi-sess
 - **1 session.** Stream the normalized compact transcript:
 
   ```bash
-  entire checkpoint explain <checkpoint-id> --transcript > /tmp/handoff-ckpt-<checkpoint-id>.jsonl
+  entire checkpoint explain '<checkpoint-id>' --transcript > '/tmp/handoff-ckpt-<checkpoint-id>.jsonl'
   ```
 
 - **2–8 sessions.** Iterate every index 0..N-1. Do **not** rely on the `--transcript` default (latest session only):
 
   ```bash
   # for N in 0 .. sessions.length-1
-  entire checkpoint explain <checkpoint-id> --raw-transcript --session-index <N> > /tmp/handoff-ckpt-<checkpoint-id>-<N>.jsonl
+  entire checkpoint explain '<checkpoint-id>' --raw-transcript --session-index <N> > '/tmp/handoff-ckpt-<checkpoint-id>-<N>.jsonl'
   ```
 
 - **More than 8 sessions.** Sort the `sessions` array by timestamp (`started_at` or whichever field the envelope provides) descending and take the 8 most recent. Note the cap in the announcement: `<M of N> sessions summarized; oldest <M-N> elided as too old to matter.` This keeps the skill bounded while still covering the recent rationale layer.
