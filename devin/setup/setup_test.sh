@@ -24,6 +24,8 @@ rc() { [ "$RC" -eq "$1" ] || fail "expected exit $1, got $RC" "$OUT"; }
 # stub NAME BODY: put a fake program first on PATH.
 stub() { mkdir -p "$T/stub"; printf '#!/bin/sh\n%s\n' "$2" >"$T/stub/$1"; chmod +x "$T/stub/$1"; }
 
+# The CLI reads an identity only from the repository or the home folder.
+identity() { git config user.name t; git config user.email t@example.com; }
 new_repo() {
   mkdir -p "$T/repo"
   cd "$T/repo"
@@ -443,6 +445,45 @@ test_bad_arguments() {
   run "$HERE/setup.sh" install-capture --nope; rc 1; has "$OUT" "takes no options"
 }
 
+# As in a Git hook. A build must not check out its files in that repository.
+test_git_variables_do_not_redirect_install_or_check() {
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  new_repo
+  echo mine >README.md
+  git add README.md
+  git -c user.name=t -c user.email=t@example.com commit -qm mine
+  local before
+  before="$(git rev-parse HEAD) $(git symbolic-ref HEAD) $(git count-objects)"
+  same() {
+    [ "$before" = "$(git rev-parse HEAD) $(git symbolic-ref HEAD) $(git count-objects)" ] || fail "changed the repository"
+    [ -z "$(git status --porcelain)" ] || fail "changed files" "$(git status --porcelain | head)"
+    [ ! -e .git/FETCH_HEAD ] || fail "fetched into the repository"
+  }
+  # Only the checkout matters here, so Go need not build.
+  # shellcheck disable=SC2016
+  stub go 'case "$1" in version) echo "go version go1.99 x" ;; env) echo go1.99 ;; *) exit 1 ;; esac'
+  run env GIT_DIR="$PWD/.git" "$PREFIX/bin/entire-devin" install-capture; same
+  run env GIT_DIR="$PWD/.git" GIT_WORK_TREE="$PWD" GIT_INDEX_FILE="$PWD/.git/index" "$PREFIX/bin/entire-devin" install-capture; same
+
+  git init -q "$T/other"
+  git -C "$T/other" config user.name other
+  git -C "$T/other" config user.email other@example.com
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
+  run "$PREFIX/bin/entire-devin" check; has "$OUT" "git config --global user.name"
+  run env GIT_DIR="$T/other/.git" "$PREFIX/bin/entire-devin" check; has "$OUT" "git config --global user.name"
+  # Settings that the environment gives to Git still count.
+  run env GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=t GIT_CONFIG_KEY_1=user.email GIT_CONFIG_VALUE_1=t@example.com "$PREFIX/bin/entire-devin" check
+  hasnt "$OUT" "git config --global user.name"
+}
+
+# Git tells its remote helper which repository it works for.
+test_wrappers_keep_the_git_variables() {
+  sign_in_setup ok
+  # shellcheck disable=SC2016
+  printf '#!/bin/sh\necho "dir=$GIT_DIR"\n' >"$PREFIX/lib/entire-devin/bin/git-remote-entire"
+  run env GIT_DIR=/some/repo "$PREFIX/bin/git-remote-entire" origin entire://x/et/a/b; has "$OUT" "dir=/some/repo"
+}
+
 # Builds the real agent from its pinned commit, so it needs Go.
 test_install_capture() {
   local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin" home="$T/home"
@@ -454,7 +495,7 @@ test_install_capture() {
 
   # The CLI accepts the agent, and its hooks satisfy the check.
   new_repo
-  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  identity
   run entire enable --agent devin --telemetry=false; rc 0
   run entire devin check; has "$OUT" "Entire's Devin hooks are in place"; hasnt "$OUT" "not the version"
   git add .devin .entire
@@ -464,6 +505,7 @@ test_install_capture() {
   # a new clone and change no file that Git tracks.
   git clone -q "$T/repo" "$T/clone"
   cd "$T/clone"
+  identity
   run entire devin check; rc 1; has "$OUT" "not turned on in this clone"
   run entire enable --agent devin; rc 0
   [ -z "$(git status --porcelain)" ] || fail "changed the clone" "$(git status --porcelain)"
@@ -529,10 +571,10 @@ test_install_capture() {
 # remove them first.
 test_uninstall_stops_while_a_repository_uses_entire() {
   "$HERE/setup.sh" install >/dev/null 2>&1
-  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
   cd "$T"
   run entire devin uninstall; rc 1; has "$OUT" "not a Git repository"; has "$OUT" "entire disable --uninstall"; has "$OUT" "--leave-repositories"
   new_repo
+  identity
   entire enable --agent claude-code --telemetry=false </dev/null >/dev/null 2>&1
   run entire devin uninstall; rc 1; has "$OUT" "still uses Entire. Nothing was removed."; has "$OUT" "that your team committed"
   # That command fails if the capture agent is not installed.
@@ -901,7 +943,8 @@ test_odd_lifetimes_are_refused() {
   local lifetime
   for lifetime in 08 0 -5 1e9 99999999999999999999 '"2700"'; do
     rm -rf "$CACHE"
-    stub curl "printf '%s\n200' '{\"access_token\":\"aaa.bbb.ccc\",\"expires_in\":$lifetime}'"
+    # It must read the identity, or the pipe to it breaks and that is reported.
+    stub curl "cat >/dev/null; printf '%s\n200' '{\"access_token\":\"aaa.bbb.ccc\",\"expires_in\":$lifetime}'"
     run entire status --json; rc 0; has "$OUT" "no usable token"
     [ ! -e "$CACHE/token" ] || fail "kept a token with lifetime $lifetime"
   done
@@ -962,7 +1005,7 @@ test_exchange_is_private() {
 
 test_sign_in_messages() {
   sign_in_setup ok
-  stub curl "printf '{\"error_description\":\"no \\033[2Jentry\"}\\n400'"
+  stub curl "cat >/dev/null; printf '{\"error_description\":\"no \\033[2Jentry\"}\\n400'"
   run entire auth status --json; rc 1; has "$OUT" "no [2Jentry"; hasnt "$OUT" $'\033'
   rm "$T/stub/curl"
   run entire-devin install --auth-url "$AUTH"; rc 1; has "$OUT" "needs --service-account"

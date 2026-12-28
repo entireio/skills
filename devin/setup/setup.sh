@@ -978,11 +978,6 @@ cmd_uninstall() {
       *) die "unknown option for uninstall: $option" "Run: setup.sh --help" ;;
     esac
   done
-  # Variables such as GIT_DIR would name another repository than this one.
-  if command -v git >/dev/null; then
-    # shellcheck disable=SC2046 # Each word is a variable.
-    unset $(git rev-parse --local-env-vars)
-  fi
   # Removing Entire from a repository needs the tools, so that comes first.
   if find_install && git rev-parse --git-dir >/dev/null 2>&1 && uses_entire; then used=yes; fi
   records=$(records_dir)
@@ -1071,8 +1066,21 @@ EOF
 EOF
 }
 
+# In a Git hook, variables such as GIT_DIR point every git command at the
+# hook's repository, also one that names another folder. GIT_CONFIG_* stays,
+# because a sandbox can use it to give Git its proxy or sign-in.
+forget_git_repository() {
+  command -v git >/dev/null || return 0
+  local name
+  for name in $(git rev-parse --local-env-vars); do
+    case "$name" in GIT_CONFIG | GIT_CONFIG_*) ;; *) unset "$name" ;; esac
+  done
+}
+
 main() {
+  # Git sets GIT_DIR for git-remote-entire and for hooks, which need it.
   case "${0##*/}" in entire | git-remote-entire) run_signed_in "${0##*/}" "$@" ;; esac
+  forget_git_repository
   local command="${1:-help}"
   WANT_PREFIX="${ENTIRE_DEVIN_PREFIX:-$(own_prefix)}"
   case " $* " in *" --help "* | *" -h "*) command=help ;; esac
