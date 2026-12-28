@@ -7,9 +7,10 @@
 | Command | What it does |
 | --- | --- |
 | `./setup.sh install` | Installs the tools. You can run it again at any time. |
+| `entire devin install-capture` | Builds and installs the agent that records Devin sessions. It is unreleased. |
 | `entire devin check` | Lists what is missing, with the command that fixes it. Changes nothing. Exits 1 if there is something to fix. It needs `jq` to check Devin's hooks. |
 | `entire devin check --tools` | Checks only the tools, for a snapshot build that has no sign-in or repository. |
-| `entire devin uninstall` | Removes what `install` added. |
+| `entire devin uninstall` | Removes what `install` and `install-capture` added, and lists what stays. |
 
 For Devin cloud, copy [`blueprint.yaml`](blueprint.yaml) into your organization blueprint.
 
@@ -44,11 +45,35 @@ Sign-in is tested with Devin's own `devin-oidc` against a stand-in server, not y
 
 ## Use an Entire mirror
 
-Devin clones from GitHub first. If the repository is mirrored on Entire, add the mirror in the clone after sign-in:
+Not yet tested. Devin clones from GitHub first. If the repository is mirrored on Entire, run `entire login`, then add the mirror in the clone. A [service account can't use a GitHub mirror](https://docs.entire.com/guides/configuration/service-accounts), so this does not work with the sign-in above.
 
 ```bash
 entire repo remote add entire
 ```
+
+## Record Devin sessions
+
+`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs Go 1.21 or later, and access to github.com, proxy.golang.org, and sum.golang.org.
+
+```bash
+entire devin install-capture
+```
+
+Then, in each repository, run `entire enable --agent devin` once and commit `.devin/hooks.v1.json` and `.entire/`. Every other clone needs the same command too, because Git doesn't track the setting that turns capture on. There it changes no committed file.
+
+For Devin cloud, turn on the capture step in [`blueprint.yaml`](blueprint.yaml), install [Entire's plugin](../README.md), and add this to the blueprint of each repository:
+
+```yaml
+maintenance:
+  - name: Turn on Entire in this clone
+    run: entire enable --agent devin
+```
+
+It saves prompts, replies, tool output, and Devin's thinking. Entire removes the secrets that it recognizes, but it can miss some. A `git push` also pushes these checkpoints, unless you [keep them local](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local).
+
+The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
+
+`entire devin check` says when the last capture failed. Capture is tested with made-up session events, not with a real Devin session. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
 
 ## Before you let Devin push
 
@@ -57,13 +82,27 @@ Two settings stop a merge that nobody approved. An admin sets both:
 - **Block direct pushes** to the default branch. For a repository hosted on Entire, run `entire repo protection add <repo> HEAD --server-side-merge-only`. For a GitHub mirror, use GitHub's branch rules, and make them cover the Entire GitHub App.
 - **A blocking Human Review gate** that does not count the author's own review.
 
-`entire devin check` reads the first setting for repositories hosted on Entire. It lists the rest as not checked.
+`entire devin check` reads the first setting for repositories on the Entire server that you are signed in to. It lists the rest as not checked.
 
 ## What it does not do
 
-- **Capture Devin sessions.** The capture agent has no release yet, so the check reports it as missing.
 - **Turn Entire on in a repository.** Run `entire enable` there.
 - **Spend tokens or share memory.** It never runs `entire brain setup`, and it never connects Brain to its hosted store. Both are for an admin to choose.
+
+## Remove it
+
+Taking Entire out of a repository needs the tools, so do that first:
+
+1. In each repository, commit your work.
+2. If you installed the capture agent, run `entire agent remove devin` there. If it refuses, some work isn't saved yet. Don't go on. Its message names the sessions and says how to save the work.
+3. Run `entire disable --uninstall` there.
+4. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire.
+
+Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. If that happened, do this within a day: run `entire enable --agent devin`, commit, and then run `entire session attach <session id> --agent devin`. The session ID is the name of the `.jsonl` file in `.git/entire-devin`.
+
+These steps also delete settings and hooks that your team committed to the repository. If your team still uses Entire, don't commit that deletion.
+
+To leave Entire's hooks and settings in your repositories, add `--leave-repositories`. Commits and pushes still work there, but each commit prints that Entire is missing. Outside a repository the option is needed, because nothing can be checked there.
 
 ## How it installs
 
@@ -75,6 +114,6 @@ Two settings stop a merge that nobody approved. An admin sets both:
 
 ## Change a version
 
-1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`.
-2. Run `./setup_test.sh`. It downloads the real releases.
+1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`. For the capture agent, update `CAPTURE_COMMIT`.
+2. Run `./setup_test.sh`. It downloads the real releases and needs Go.
 3. Commit, then put that commit and the script's new SHA-256 in `blueprint.yaml`.

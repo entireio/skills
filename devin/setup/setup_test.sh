@@ -52,7 +52,7 @@ test_install_check_and_uninstall() {
   # Uninstall finds a custom prefix without being told.
   unset ENTIRE_DEVIN_PREFIX
   touch "$PREFIX/bin/mine"
-  run entire devin uninstall; rc 0
+  run entire devin uninstall --leave-repositories; rc 0
   [ "$(find "$PREFIX" -type f -o -type l)" = "$PREFIX/bin/mine" ] || fail "files left behind" "$(find "$PREFIX")"
   [ -z "$(find "$XDG_DATA_HOME" -name 'entire-*' -o -name manifest.yml)" ] || fail "plugins left behind"
 }
@@ -90,7 +90,7 @@ test_token_is_never_shown_or_saved() {
   new_repo
   run bash -x "$HERE/setup.sh" check; rc 1; hasnt "$OUT" plantedsecret
   stub curl 'exit 6'
-  run bash -x "$HERE/setup.sh" uninstall; rc 0; hasnt "$OUT" plantedsecret
+  run bash -x "$HERE/setup.sh" uninstall --leave-repositories; rc 0; hasnt "$OUT" plantedsecret
   run bash -x "$HERE/setup.sh" install; rc 1; hasnt "$OUT" plantedsecret
   ! grep -rlF plantedsecret "$T" || fail "the token was saved to a file"
 }
@@ -103,6 +103,14 @@ test_unsafe_directories_are_refused() {
   ln -s "$T/elsewhere" "$PREFIX/lib/entire-devin"
   run "$HERE/setup.sh" install; rc 1; has "$OUT" "is a link"
   [ -z "$(ls -A "$T/elsewhere")" ] || fail "wrote through a link"
+}
+
+# Some container images let everyone write to new files.
+test_open_umask_is_not_used() {
+  export ENTIRE_DEVIN_PREFIX="$PREFIX/new"
+  (umask 000; "$HERE/setup.sh" install >/dev/null 2>&1) || fail "install failed"
+  [ -z "$(find "$PREFIX/new" ! -type l -perm -0002)" ] || fail "any user can write" "$(find "$PREFIX/new" ! -type l -perm -0002)"
+  run "$HERE/setup.sh" install; rc 0
 }
 
 test_offline_names_the_fix() {
@@ -123,7 +131,7 @@ test_failed_plugin_can_be_retried_or_removed() {
   rc 1; has "$OUT" "could not install the graph plugin"; has "$OUT" "network policy"
   rm "$T/stub/git"
   run "$HERE/setup.sh" install; rc 0; has "$OUT" "already installed"
-  run "$HERE/setup.sh" uninstall; rc 0
+  run "$HERE/setup.sh" uninstall --leave-repositories; rc 0
 }
 
 test_other_entire_is_not_replaced() {
@@ -138,7 +146,7 @@ test_your_own_plugin_is_kept() {
   printf '#!/bin/sh\necho mine\n' >"$XDG_DATA_HOME/entire/plugins/bin/entire-graph"
   chmod +x "$XDG_DATA_HOME/entire/plugins/bin/entire-graph"
   run "$HERE/setup.sh" install; rc 0; has "$OUT" "Kept your existing graph plugin"
-  run entire devin uninstall; rc 0
+  run entire devin uninstall --leave-repositories; rc 0
   has "$(cat "$XDG_DATA_HOME/entire/plugins/bin/entire-graph")" "echo mine"
 }
 
@@ -176,7 +184,7 @@ test_uninstall_leaves_a_link_it_did_not_make() {
   "$HERE/setup.sh" install >/dev/null 2>&1
   echo mine >"$T/other"
   ln -sfn "$T/other" "$PREFIX/bin/entire"
-  run "$PREFIX/bin/entire-devin" uninstall; rc 0
+  run "$PREFIX/bin/entire-devin" uninstall --leave-repositories; rc 0
   [ "$(readlink "$PREFIX/bin/entire")" = "$T/other" ] || fail "removed the other link"
 }
 
@@ -189,10 +197,10 @@ test_uninstall_stops_if_a_plugin_stays() {
   printf '#!/bin/sh\n' >"$plugins/pkg/other/entire-other"
   chmod +x "$plugins/pkg/other/entire-other"
   ln -s "$plugins/pkg/other/entire-other" "$plugins/bin/entire-other"
-  run entire devin uninstall; rc 1; has "$OUT" "could not remove these plugins: graph"
+  run entire devin uninstall --leave-repositories; rc 1; has "$OUT" "could not remove these plugins: graph"
   run entire version; rc 0
   entire plugin remove other >/dev/null 2>&1
-  run entire devin uninstall; rc 0
+  run entire devin uninstall --leave-repositories; rc 0
 }
 
 test_changed_program_is_replaced() {
@@ -333,29 +341,54 @@ test_check_every_devin_hook() {
   new_repo
   mkdir .entire
   echo '{"external_agents": true}' >.entire/settings.local.json
-  local start prompt stop end off
-  start=$(hook session-start) prompt=$(hook user-prompt-submit) stop=$(hook stop) end=$(hook session-end)
+  local start prompt tool stop end off
+  start=$(hook session-start) prompt=$(hook user-prompt-submit) tool=$(hook post-tool-use) stop=$(hook stop) end=$(hook session-end)
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
-  has "$OUT" "only partly captured"; has "$OUT" "3 could not be checked."
+  hasnt "$OUT" "not fully captured"; has "$OUT" "2 could not be checked."
+
+  # The agent keeps this file while the last capture has failed. Its text can
+  # come from a session, so the check must not repeat it.
+  mkdir .git/entire-devin
+  echo '{"time":"2026-12-27T10:20:30Z","session_id":"x","problem":"RUN evil"}' >.git/entire-devin/last-problem.json
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured at 2026-12-27T10:20:30Z."; hasnt "$OUT" evil
+  echo '{"time":"2026-12-27T10:20:30Z evil","problem":""}' >.git/entire-devin/last-problem.json
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured."; hasnt "$OUT" evil
+  # Every worktree of a repository shares that file.
+  git worktree add -q "$T/second"
+  mkdir "$T/second/.entire"
+  cp .entire/settings.local.json "$T/second/.entire/"
+  cd "$T/second"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured."
+  cd "$T/repo"
+  rm -r .git/entire-devin
+
+  # The CLI ignores the setting when Git tracks the file, staged or committed.
+  git add -f .entire/settings.local.json
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "Git tracks .entire/settings.local.json"; hasnt "$OUT" "are in place"
+  git -c user.name=t -c user.email=t@example.com commit -qm settings
+  git rm -q --cached .entire/settings.local.json
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "Git tracks .entire/settings.local.json"
+  git -c user.name=t -c user.email=t@example.com commit -qm "remove settings"
+  run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
 
   hooks_file Stop="$stop"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, SessionEnd"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, PostToolUse, SessionEnd"
 
   # None of these captures anything.
   for fake in "true # $stop" "echo $stop" "false && $stop" ": entire hooks devin stop" "/tmp/other/entire hooks devin stop"; do
-    hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$fake" SessionEnd="$end"
+    hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$fake" SessionEnd="$end"
     run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
   done
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
   jq '.Stop[0].matcher = "never"' .devin/hooks.v1.json >"$T/hooks" && mv "$T/hooks" .devin/hooks.v1.json
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$end" SessionEnd="$stop"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$end" SessionEnd="$stop"
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop, SessionEnd"
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
   no_jq
   run env PATH="$T/stub:$T/nojq" "$HERE/setup.sh" check; rc 1; has "$OUT" "jq is not installed"
   echo "    devin" >"$AGENTS"
@@ -374,7 +407,12 @@ test_check_every_devin_hook() {
   hooks_file Stop="echo mine"
   run "$HERE/setup.sh" check; has "$OUT" "[?]    This repository has no Entire hooks for Devin"; hasnt "$OUT" "hooks are in place"
   has "$OUT" "or move it away first"
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
+
+  # In the cloud, hooks in the repository do not prove anything.
+  touch "$T/oidc_token"
+  run env DEVIN_OIDC_TOKEN_FILE="$T/oidc_token" "$HERE/setup.sh" check
+  has "$OUT" "[?]    Devin documents only the hooks of plugins"; hasnt "$OUT" "are in place"
 
   # The CLI leaves out an agent whose hooks file it cannot read.
   echo "    codex" >"$AGENTS"
@@ -400,7 +438,227 @@ test_bad_arguments() {
   run "$HERE/setup.sh" check --nope; rc 1; has "$OUT" "unknown option"
   run env ENTIRE_DEVIN_PREFIX=relative "$HERE/setup.sh" install; rc 1; has "$OUT" "absolute path"
   run "$HERE/setup.sh" uninstall; rc 0; has "$OUT" "Nothing to remove"
-  run "$HERE/setup.sh" install-capture; rc 1; has "$OUT" "no reviewed build yet"
+  run "$HERE/setup.sh" uninstall --nope; rc 1; has "$OUT" "unknown option"
+  run "$HERE/setup.sh" install-capture; rc 1; has "$OUT" "Run the install command first"
+  run "$HERE/setup.sh" install-capture --nope; rc 1; has "$OUT" "takes no options"
+}
+
+# Builds the real agent from its pinned commit, so it needs Go.
+test_install_capture() {
+  local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin" home="$T/home"
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  mkdir "$home"
+  PATH="$PATH:$GO_PATH" run env -u GOPATH HOME="$home" entire devin install-capture; rc 0
+  has "$OUT" "built from commit $(sed -n 's/^CAPTURE_COMMIT=//p' "$HERE/setup.sh")"
+  [ ! -e "$home/go" ] && [ ! -e "$home/.cache/go-build" ] || fail "left Go's caches behind"
+
+  # The CLI accepts the agent, and its hooks satisfy the check.
+  new_repo
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  run entire enable --agent devin --telemetry=false; rc 0
+  run entire devin check; has "$OUT" "Entire's Devin hooks are in place"; hasnt "$OUT" "not the version"
+  git add .devin .entire
+  git commit -qm hooks
+
+  # What the README puts in a repository's blueprint: it must turn capture on in
+  # a new clone and change no file that Git tracks.
+  git clone -q "$T/repo" "$T/clone"
+  cd "$T/clone"
+  run entire devin check; rc 1; has "$OUT" "not turned on in this clone"
+  run entire enable --agent devin; rc 0
+  [ -z "$(git status --porcelain)" ] || fail "changed the clone" "$(git status --porcelain)"
+  run entire devin check; has "$OUT" "hooks are in place"; has "$OUT" "entire doctor found no problems"
+
+  # A session that only its hooks report, as expected in the cloud.
+  local event='"session_id":"some-session","prompt_id":"p1","cwd":"'"$PWD"'"'
+  echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"add a file\"}" | entire hooks devin user-prompt-submit
+  echo hello >new.txt
+  echo "{$event,\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"write\",\"tool_input\":{\"file_path\":\"$PWD/new.txt\"},\"tool_response\":{\"success\":true,\"output\":\"ok\"}}" | entire hooks devin post-tool-use
+  echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
+  git add new.txt
+  git commit -qm "add a file"
+  has "$(git log -1 --format=%B)" "Entire-Checkpoint: "
+
+  # A second run needs no Go and no network. A changed program is replaced.
+  stub go 'exit 1'
+  run entire devin install-capture; rc 0; has "$OUT" "already installed"
+  echo changed >>"$real"
+  run entire devin check --tools; rc 1; has "$OUT" "capture agent is not the version"; has "$OUT" "entire devin install-capture"
+  run entire devin install-capture; rc 1; has "$OUT" "needs Go 1.21 or later"
+  stub go 'echo go1.20.14'
+  run entire devin install-capture; rc 1; has "$OUT" "needs Go 1.21 or later"
+
+  local records="$T/clone/.git/entire-devin"
+  # Work that no checkpoint has. The advice must come in an order that keeps it.
+  event="${event//some-session/late-session}"
+  echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"first words\"}" | entire hooks devin user-prompt-submit
+  echo late >late.txt
+  echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
+  run entire devin uninstall; rc 1; has "$OUT" "entire agent remove devin"; hasnt "$OUT" "disable --uninstall"
+  run entire agent remove devin; rc 1; has "$OUT" "late-session"
+  cp -a "$T/clone" "$T/saved"
+  (cd "$T/saved" && git add late.txt && git commit -qm late && git log -1 --format=%B) >"$T/message"
+  has "$(cat "$T/message")" "Entire-Checkpoint: "
+
+  # In the other order the Git hooks are gone, and a commit saves nothing. The
+  # message must give the way back.
+  run entire disable --uninstall --force; rc 1
+  run entire devin uninstall; rc 1; has "$OUT" "A commit alone is not enough"; has "$OUT" "entire session attach <session id> --agent devin"
+  entire enable --agent devin --telemetry=false </dev/null >/dev/null 2>&1
+  git add late.txt
+  git commit -qm late
+  hasnt "$(git log -1 --format=%B)" "Entire-Checkpoint: "
+  [ -f "$records/late-session.jsonl" ] || fail "the file is not named after the session"
+  run entire session attach late-session --agent devin --force; rc 0
+  has "$(git log -1 --format=%B)" "Entire-Checkpoint: "
+  has "$(entire checkpoint explain "$(git log -1 --format=%B | sed -n 's/^Entire-Checkpoint: //p')" --full --no-pager </dev/null 2>&1)" "first words"
+
+  # Uninstall in a repository with the agent's files asks for a choice first.
+  [ -n "$(ls -A "$records")" ] || fail "the agent keeps its files somewhere else now"
+  run entire devin uninstall --leave-repositories; rc 1; has "$OUT" "Nothing was removed"; has "$OUT" "commit your work first"
+  [ -x "$real" ] && [ -d "$records" ] || fail "removed something"
+  run entire devin uninstall --leave-repositories --delete-records; rc 0
+  [ -z "$(find "$PREFIX" -type f -o -type l)" ] || fail "files left behind" "$(find "$PREFIX")"
+  [ ! -e "$records" ] || fail "the agent's files are still there"
+  has "$OUT" "in other repositories"
+  # Nothing else of the session is outside Git's own folder and the clone.
+  [ -z "$(find "$home" "$XDG_DATA_HOME" -name '*some-session*')" ] || fail "the agent wrote elsewhere"
+}
+
+# Taking Entire out of a repository needs the tools, so uninstall must not
+# remove them first.
+test_uninstall_stops_while_a_repository_uses_entire() {
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
+  cd "$T"
+  run entire devin uninstall; rc 1; has "$OUT" "not a Git repository"; has "$OUT" "entire disable --uninstall"; has "$OUT" "--leave-repositories"
+  new_repo
+  entire enable --agent claude-code --telemetry=false </dev/null >/dev/null 2>&1
+  run entire devin uninstall; rc 1; has "$OUT" "still uses Entire. Nothing was removed."; has "$OUT" "that your team committed"
+  # That command fails if the capture agent is not installed.
+  hasnt "$OUT" "agent remove devin"
+  run entire devin uninstall --delete-records; rc 1; has "$OUT" "still uses Entire"
+  # Turned off is not removed, and the hooks can outlive the settings.
+  entire disable </dev/null >/dev/null 2>&1
+  run entire devin uninstall; rc 1; has "$OUT" "still uses Entire"
+  mv .entire "$T/settings"
+  run entire devin uninstall; rc 1; has "$OUT" "still uses Entire"
+  mv "$T/settings" .entire
+  # A new clone of a team's repository has the settings and no Git hooks.
+  mv .git/hooks "$T/hooks"
+  run entire devin uninstall; rc 1; has "$OUT" "still uses Entire"
+  mv "$T/hooks" .git/hooks
+  run entire version; rc 0
+
+  # The step that the message names is enough.
+  run entire disable --uninstall --force; rc 0
+  run entire devin uninstall; rc 0; hasnt "$OUT" "before you remove"
+  [ ! -e "$PREFIX/bin/entire" ] || fail "the tools are still there"
+
+  # Leaving the hooks must not break the repository, as the closing text says.
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  entire enable --agent claude-code --telemetry=false </dev/null >/dev/null 2>&1
+  run entire devin uninstall --leave-repositories; rc 0; has "$OUT" "each commit prints"
+  run git commit --allow-empty -m "after uninstall"; rc 0; has "$OUT" "Entire CLI is enabled but not installed"
+  git init -q --bare "$T/remote"
+  run git push -q "$T/remote" HEAD:main; rc 0
+
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  cd "$T"
+  run entire devin uninstall --leave-repositories; rc 0
+  [ ! -e "$PREFIX/bin/entire" ] || fail "the tools are still there"
+}
+
+# Git's own variables can name another repository.
+test_uninstall_ignores_git_variables() {
+  new_repo
+  git init -q "$T/other"
+  mkdir "$T/other/.git/entire-devin" .git/entire-devin
+  run env GIT_DIR="$T/other/.git" GIT_COMMON_DIR="$T/other/.git" GIT_WORK_TREE="$T/other" "$HERE/setup.sh" uninstall --delete-records; rc 0
+  [ -d "$T/other/.git/entire-devin" ] || fail "deleted another repository's files"
+  [ ! -e .git/entire-devin ] || fail "kept this repository's files"
+}
+
+test_uninstall_can_be_retried_after_half_a_deletion() {
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  new_repo
+  mkdir .git/entire-devin
+  touch .git/entire-devin/one .git/entire-devin/two
+  # shellcheck disable=SC2016
+  stub rm 'case "$*" in *entire-devin) /bin/rm -f "$2/one"; exit 1 ;; *) exec /bin/rm "$@" ;; esac'
+  run entire-devin uninstall --delete-records; rc 1; has "$OUT" "Entire is still installed"
+  [ ! -e .git/entire-devin/one ] && [ -e .git/entire-devin/two ] || fail "the test did not stop halfway"
+  run entire version; rc 0
+  run entire graph version; rc 0
+  /bin/rm "$T/stub/rm"
+  run entire-devin uninstall --delete-records; rc 0
+  [ ! -e .git/entire-devin ] && [ ! -e "$PREFIX/bin/entire" ] || fail "the second run did not finish"
+}
+
+test_uninstall_escapes_paths() {
+  new_repo
+  local odd="$T"/$'odd\n[ok]   \033[2Jfake'
+  git worktree add -q -b odd "$odd"
+  mkdir -p "$odd/.entire/metadata"
+  run "$HERE/setup.sh" uninstall; rc 0
+  has "$OUT" '\n[ok]'; hasnt "$OUT" $'\033'; hasnt "$OUT" $'\n[ok]'
+  # The same for the repository's own path.
+  git init -q "$odd/repo"
+  mkdir "$odd/repo/.git/entire-devin"
+  cd "$odd/repo"
+  for option in "" --keep-records --delete-records; do
+    run "$HERE/setup.sh" uninstall ${option:+"$option"}
+    has "$OUT" '\n[ok]'; hasnt "$OUT" $'\033'; hasnt "$OUT" $'\n[ok]'
+  done
+}
+
+# The files are there even if no hook is in the repository, as with the plugin's
+# hooks alone. Every worktree shares them.
+test_uninstall_deletes_session_records() {
+  new_repo
+  local records="$T/repo/.git/entire-devin"
+  git worktree add -q -b second "$T/second tree"
+  mkdir -p "$records" "$T/second tree/.entire/metadata/s1"
+  echo "a prompt" >"$records/s1.events"
+  cd "$T/second tree"
+
+  run "$HERE/setup.sh" uninstall --keep-records --delete-records; rc 1; has "$OUT" "do not go together"
+  run "$HERE/setup.sh" uninstall --keep-records; rc 0
+  has "$(tail -n 3 <<<"$OUT")" "Kept $(printf '%q' "$records"). It can hold prompts and tool output with secrets"
+  [ -e "$records/s1.events" ] || fail "deleted what it said it kept"
+  run "$HERE/setup.sh" uninstall --delete-records; rc 0; has "$OUT" "Deleted the capture agent's working files in $(printf '%q' "$records")"
+  [ ! -e "$records" ] || fail "the files are still there"
+  # It names the CLI's own copy, and leaves it.
+  has "$OUT" "second\\ tree/.entire/metadata"
+  [ -d "$T/second tree/.entire/metadata/s1" ] || fail "deleted the CLI's copy"
+  run "$HERE/setup.sh" uninstall; rc 0
+
+  # A link could lead to someone else's files.
+  mkdir "$T/other"
+  echo mine >"$T/other/file"
+  ln -s "$T/other" "$records"
+  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is a link"
+  [ -e "$T/other/file" ] && [ -L "$records" ] || fail "followed or removed the link"
+  rm "$records"
+
+  # Deleting fails, or a running session writes the files again.
+  mkdir "$records"
+  stub rm 'exit 1'
+  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "could not delete all of"
+  stub rm 'exit 0'
+  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is back"
+}
+
+test_capture_agent_of_another_commit_is_refused() {
+  "$HERE/setup.sh" install >/dev/null 2>&1
+  stub go 'echo go1.26.0'
+  # shellcheck disable=SC2016
+  stub git 'case "$*" in *" rev-parse FETCH_HEAD") echo 0000 ;; *" fetch "*) [ -z "$OFFLINE" ] ;; *) exec '"$(command -v git)"' "$@" ;; esac'
+  run entire-devin install-capture; rc 1; has "$OUT" "not the pinned commit"
+  OFFLINE=1 run entire-devin install-capture; rc 1; has "$OUT" "could not download"; has "$OUT" "network policy"
+  [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "something was installed"
+  echo mine >"$PREFIX/bin/entire-agent-devin"
+  run entire-devin install-capture; rc 1; has "$OUT" "already exists"
 }
 
 test_blueprint_pins_this_script() {
@@ -513,6 +771,7 @@ test_check_merge_rules() {
     "version "*) echo "Entire CLI 99.0.0" ;;
     "status --json") echo "{\"enabled\":true}" ;;
     "repo protection") echo "$*" >>"'"$T"'/asked"; [ -n "$RULES" ] && echo "$RULES" ;;
+    "repo view") echo "{\"placements\":[{\"cluster\":\"eu.example\"},{\"cluster\":\"cluster.example\"}]}" ;;
   esac'
   # shellcheck disable=SC2016
   stub git '[ "$1" = ls-remote ] || exec '"$(command -v git)"' "$@"
@@ -559,19 +818,31 @@ test_check_merge_rules_of_every_push_address() {
     "status --json"*) echo "{\"enabled\":true}" ;;
     "repo protection /et/acme/safe") echo "[{\"ref\":\"HEAD\",\"serverSideMergeOnly\":true}]" ;;
     "repo protection "*) echo "[]" ;;
+    "repo view "*) [ -z "$OFFLINE" ] && echo "{\"placements\":[{\"cluster\":\"cluster.example\"}]}" ;;
   esac'
   local at=entire://cluster.example/et/acme
   new_repo
   git remote add a-backup "$at/safe"
-  run "$HERE/setup.sh" check; has "$OUT" "[ok]   Direct pushes to the default branch of et/acme/safe"; hasnt "$OUT" "are not blocked"
+  run "$HERE/setup.sh" check; has "$OUT" "[ok]   Direct pushes to the default branch of et/acme/safe on cluster.example are blocked"; hasnt "$OUT" "are not blocked"
   git remote add origin "$at/open"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open are not blocked"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open on cluster.example are not blocked"
   git remote set-url origin "$at/safe"
   git remote set-url --push origin "$at/open"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open are not blocked"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "default branch of et/acme/open on cluster.example are not blocked"
   git remote set-url --push origin "$at/safe"
   git remote set-url --push --add origin https://github.com/acme/web
   run "$HERE/setup.sh" check; hasnt "$OUT" "are not blocked"; has "$OUT" "on GitHub are not checked"
+
+  # The CLI reads rules from one server. Another can have the same path.
+  git remote remove origin
+  git remote add other entire://other.example/et/acme/safe
+  run "$HERE/setup.sh" check; has "$OUT" "et/acme/safe on cluster.example are blocked"
+  [ "$(grep -c '^\[ok\]   Direct pushes' <<<"$OUT")" -eq 1 ] || fail "called both servers safe" "$OUT"
+  has "$OUT" "[?]    Could not confirm"
+  git remote set-url other entire://other.example/et/acme/open
+  run "$HERE/setup.sh" check; hasnt "$OUT" "are not blocked"
+  git remote remove other
+  OFFLINE=1 run "$HERE/setup.sh" check; hasnt "$OUT" "[ok]   Direct pushes"; has "$OUT" "Could not confirm"
 }
 
 # A command that runs for an hour gives its children the token it started with.
@@ -717,7 +988,7 @@ test_token_is_removed_with_the_sign_in() {
   run entire-devin install --service-account "$ACCOUNT" --auth-url "$AUTH"; rc 0
   entire auth status --json >/dev/null 2>&1
   [ -e "$CACHE/token" ] || fail "no token to remove"
-  run "$PREFIX/bin/entire-devin" uninstall; rc 0
+  run "$PREFIX/bin/entire-devin" uninstall --leave-repositories; rc 0
   [ ! -e "$CACHE" ] || fail "uninstall left the token"
 }
 
@@ -813,6 +1084,7 @@ test_blueprint_stops_on_a_tampered_script() {
   run bash "$T/step.sh"; rc 1; hasnt "$OUT" "tampered script ran"
 }
 
+GO_PATH=$(dirname "$(command -v go || echo /usr/local/go/bin/go)")
 failed=0
 for name in $(declare -F | sed -n 's/^declare -f \(test_.*\)/\1/p'); do
   [ $# -eq 0 ] || case " $* " in *" $name "*) ;; *) continue ;; esac

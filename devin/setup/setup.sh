@@ -10,6 +10,10 @@ CLI_VERSION=0.14.1
 GRAPH_VERSION=0.6.0
 BRAIN_VERSION=0.7.0
 
+# The capture agent has no release, so install-capture builds it from this
+# commit. The commit also fixes every dependency, through the agent's go.sum.
+CAPTURE_COMMIT=a3f11a1cf4f6c462edb858987fa75da54e45346a
+
 digest() {
   case "$1" in
     cli_linux_amd64) echo c34d70b69a1ac4b4dfbf8122582f4f788b5dd35dda5c2da8b521fb122804eb73 ;;
@@ -39,12 +43,19 @@ Before install, run a command as "setup.sh <command>". After it:
                                 service account. "none" turns it off again
     --auth-url <url>            The service account's Auth URL. The default is
                                 https://us.auth.entire.io
-  entire devin install-capture  Install the Devin capture agent. Not available
-                                yet
+  entire devin install-capture  Build and install the agent that records Devin
+                                sessions. It is unreleased and needs Go
   entire devin check            Say what is missing and how to fix it. Changes
                                 nothing. Exits 1 if there is something to fix
   entire devin check --tools    Check only the tools, for a snapshot build
-  entire devin uninstall        Remove what install added
+  entire devin uninstall        Remove what install added. Run it in a repository.
+                                It stops first if that repository still uses
+                                Entire, or has working files of the capture agent
+    --leave-repositories        Go on, and leave Entire's hooks and settings in
+                                your repositories. Needed outside a repository
+    --delete-records            Delete the working files, for all worktrees. Turns
+                                that are not committed yet are lost
+    --keep-records              Keep them. They can hold secrets
 
 Environment:
   ENTIRE_DEVIN_PREFIX  Install under this directory. The default is /usr/local,
@@ -466,6 +477,8 @@ cmd_install() {
     use_prefix "$HOME/.local" || die "cannot write to /usr/local or $HOME/.local." "Set ENTIRE_DEVIN_PREFIX to a directory that you can write to."
   fi
 
+  # Some systems let every user write to new directories.
+  umask 022
   check_directories
   for tool in entire git-remote-entire entire-devin; do check_link "$tool"; done
   TMP=$(mktemp -d)
@@ -528,11 +541,64 @@ cmd_install() {
   echo "Done. Next, run this in a repository: entire devin check"
 }
 
-# Temporary. entire-agent-devin has no release to pin, so this will build it
-# from one reviewed commit until it does.
+# The commit, then the digest of the program that was built from it.
+capture_record() { printf '%s\n' "$CAPTURE_COMMIT" "$(sha256 "$LIB/bin/entire-agent-devin")"; }
+
+installed_capture_is_current() {
+  [ -x "$LIB/bin/entire-agent-devin" ] && [ "$(cat "$LIB/capture.sha256" 2>/dev/null)" = "$(capture_record)" ]
+}
+
+# Temporary, until entire-agent-devin has a release to download.
 cmd_install_capture() {
-  die "the Devin capture agent has no reviewed build yet, so there is nothing safe to install. Devin sessions are not captured." \
-    "Leave this step out for now. The Entire CLI, Graph, and Brain work without it."
+  local version source
+  [ $# -eq 0 ] || die "install-capture takes no options." "Run: entire devin install-capture"
+  platform >/dev/null
+  { find_install && [ -x "$LIB/bin/entire" ]; } ||
+    die "Entire is not installed by this script." "Run the install command first, then this one."
+  can_write "$LIB/bin" || [ -n "$SUDO" ] ||
+    die "cannot write to $LIB." "Run this as the user who installed Entire, or with sudo."
+  umask 022
+  check_directories
+  check_link entire-agent-devin
+  if installed_capture_is_current; then
+    echo "The Devin capture agent is already installed."
+  else
+    # Go 1.21 and later can download the newer Go that the agent needs.
+    version=$(cd / && go env GOVERSION 2>/dev/null) || version=""
+    { [ -n "$version" ] && ! older_than "${version#go}" 1.21; } ||
+      die "building the Devin capture agent needs Go 1.21 or later." "Install Go from https://go.dev/dl, then run this again."
+    command -v git >/dev/null || die "git is not installed." "Install git, then run this again."
+    TMP=$(mktemp -d)
+    trap 'rm -rf "$TMP"' EXIT
+    source="$TMP/source"
+    git init -q "$source"
+    git -C "$source" fetch -q --depth 1 https://github.com/entireio/external-agents "$CAPTURE_COMMIT" </dev/null ||
+      die "could not download the Devin capture agent." "Allow github.com in the network policy. Then run this again."
+    [ "$(git -C "$source" rev-parse FETCH_HEAD)" = "$CAPTURE_COMMIT" ] ||
+      die "the download is not the pinned commit. Nothing was installed." \
+        "Do not work around this. Report it at https://github.com/entireio/skills/issues"
+    git -C "$source" checkout -q --detach FETCH_HEAD
+    echo "Building the Devin capture agent. This can take a few minutes."
+    # Go's caches go in the temporary directory, so uninstall has none to find.
+    (cd "$source/agents/entire-agent-devin" &&
+      env -u GOOS -u GOARCH GOTOOLCHAIN=auto GOWORK=off CGO_ENABLED=0 GOFLAGS="-mod=readonly -modcacherw" \
+        GOCACHE="$TMP/cache" GOMODCACHE="$TMP/modules" \
+        go build -trimpath -buildvcs=false -o "$TMP/entire-agent-devin" ./cmd/entire-agent-devin) </dev/null ||
+      die "could not build the Devin capture agent." \
+        "Allow proxy.golang.org and sum.golang.org in the network policy. Then run this again."
+    grep -Eq '"name": *"devin"' <<<"$("$TMP/entire-agent-devin" info 2>/dev/null)" ||
+      die "the Devin capture agent was built but does not run. Nothing was installed." "Report it at https://github.com/entireio/skills/issues"
+    install_file "$TMP/entire-agent-devin" entire-agent-devin
+    capture_record | as_owner tee "$LIB/capture.sha256" >/dev/null
+    echo "Installed the Devin capture agent, built from commit $CAPTURE_COMMIT."
+  fi
+  as_owner ln -sfn "$LIB/bin/entire-agent-devin" "$PREFIX/bin/entire-agent-devin"
+  cat <<'EOF'
+It saves prompts, replies, tool output, and Devin's thinking. Entire removes the
+secrets that it recognizes, but it can miss some. In a Devin cloud session it is
+untested, and it expects to save less.
+Done. Next, run this in each repository: entire enable --agent devin
+EOF
 }
 
 add_env_line() { grep -qxF "$1" "$ENVRC" 2>/dev/null || echo "$1" >>"$ENVRC"; }
@@ -620,6 +686,9 @@ check_tools() {
     fix "git-remote-entire is not on PATH, so git cannot use entire:// remotes." "Install Entire again. It ships with the CLI."
   fi
 
+  if find_install && [ "$(command -v entire-agent-devin)" -ef "$PREFIX/bin/entire-agent-devin" ] && ! installed_capture_is_current; then
+    fix "The Devin capture agent is not the version that this setup was tested with." "Run: entire devin install-capture"
+  fi
   check_plugin graph "$GRAPH_VERSION" Graph
   check_plugin brain "$BRAIN_VERSION" Brain
   entire plugin doctor </dev/null >/dev/null 2>&1 ||
@@ -658,18 +727,26 @@ check_capture() {
   file="$root/.devin/hooks.v1.json"
   if ! command -v entire-agent-devin >/dev/null; then
     fix "The Devin capture agent, entire-agent-devin, is not on PATH. Devin sessions are not captured." \
-      "There is no released version to install yet. Watch https://github.com/entireio/external-agents"
+      "To build the unreleased version, run: entire devin install-capture"
     return 0
   elif ! command -v jq >/dev/null; then
     fix "jq is not installed, so the Devin hooks were not checked." "Install jq, then run this again."
     return 0
-  # Git does not track this file, so a new clone lacks the setting even if the
-  # repository has the hooks.
+  # The CLI ignores this file when Git tracks it, because a pull request could
+  # then turn on programs for everyone.
+  elif git -C "$root" ls-files --error-unmatch .entire/settings.local.json >/dev/null 2>&1 ||
+    git -C "$root" cat-file -e HEAD:.entire/settings.local.json 2>/dev/null; then
+    fix "Git tracks .entire/settings.local.json, so Entire ignores it. Devin sessions are not captured." \
+      "Run: git rm --cached .entire/settings.local.json. Commit that, then run: entire enable --agent devin"
+    return 0
+  # A new clone lacks this file, even if the repository has the hooks.
   elif ! jq -e '.external_agents == true' "$root/.entire/settings.local.json" >/dev/null 2>&1; then
     fix "Devin capture is installed but not turned on in this clone. Devin sessions are not captured." \
       "Run: entire enable --agent devin. If that fails, correct .devin/hooks.v1.json or move it away first."
     return 0
   fi
+
+  check_last_capture
 
   # "entire agent list" leaves the agent out if it cannot read its hooks file.
   # "entire enable" fails on such a file too, so the file comes first.
@@ -677,7 +754,9 @@ check_capture() {
   if [ -e "$file" ] && { ! missing=$(missing_devin_hooks "$file" 2>/dev/null) || ! grep -Eq '^[ ✓]*devin( |$)' <<<"$agents"; }; then
     fix ".devin/hooks.v1.json cannot be read as a hooks file. Devin sessions are not captured." \
       "Correct the file or move it away. Then run: entire enable --agent devin"
-  elif [ ! -e "$file" ] || [ "$missing" = "SessionStart, UserPromptSubmit, Stop, SessionEnd" ]; then
+  elif in_devin_cloud; then
+    unknown "Devin documents only the hooks of plugins for cloud sessions. This session is captured only if Entire's plugin is installed in Devin."
+  elif [ ! -e "$file" ] || [ "$missing" = "SessionStart, UserPromptSubmit, PostToolUse, Stop, SessionEnd" ]; then
     # Entire's plugin for Devin has the same hooks. Devin loads them.
     if [ -e "$file" ]; then other_hooks=yes; fi
     unknown "This repository has no Entire hooks for Devin. Sessions are captured only if Entire's plugin is installed in Devin. To add the hooks here instead, run: entire enable --agent devin.${other_hooks:+ If that fails, correct .devin/hooks.v1.json or move it away first.}"
@@ -689,8 +768,18 @@ check_capture() {
       "Run: entire enable --agent devin. If that fails, correct the file or move it away first."
   else
     ok "Entire's Devin hooks are in place"
-    unknown "This check cannot tell yet if a session was only partly captured."
   fi
+}
+
+# The agent keeps this file only while the last capture has failed. Its text can
+# quote a session, so only the time is printed.
+check_last_capture() {
+  local file time
+  file="$(git rev-parse --git-common-dir)/entire-devin/last-problem.json"
+  [ -e "$file" ] || return 0
+  time=$(jq -r '.time' "$file" 2>/dev/null | grep -Ex '[0-9]{4}(-[0-9]{2}){2}T[0-9]{2}(:[0-9]{2}){2}Z' | head -n 1) || true
+  fix "A Devin session was not fully captured${time:+ at $time}." \
+    "To read why, run: cat \"\$(git rev-parse --git-common-dir)/entire-devin/last-problem.json\". This line goes away when that session is captured again."
 }
 
 # Prints each event that has no Entire hook. Only the exact entry that
@@ -699,7 +788,7 @@ check_capture() {
 missing_devin_hooks() {
   jq -er '
     . as $file
-    | {SessionStart: "session-start", UserPromptSubmit: "user-prompt-submit", Stop: "stop", SessionEnd: "session-end"}
+    | {SessionStart: "session-start", UserPromptSubmit: "user-prompt-submit", PostToolUse: "post-tool-use", Stop: "stop", SessionEnd: "session-end"}
     | [to_entries[] | . as $want
         | "sh -c \u0027if command -v entire >/dev/null 2>&1; then entire hooks devin \($want.value) >/dev/null 2>&1 || true; fi\u0027" as $command
         | select([$file[$want.key][]? | select((.matcher // "") == "") | .hooks[]?
@@ -778,11 +867,20 @@ check_merge_rules() {
 
 # check_direct_pushes URL PATH: for one repository that is hosted on Entire.
 check_direct_pushes() {
-  local url="$1" path="$2" rules default pattern blocked=""
+  local url="$1" path="$2" rules default pattern blocked="" host where
+  host="${url#entire://}"
+  host="${host%%/*}"
   if ! command -v jq >/dev/null ||
     ! rules=$(entire repo protection list "/$path" --json </dev/null 2>/dev/null) ||
     ! rules=$(jq -r '.[] | select(.serverSideMergeOnly == true) | .ref' <<<"$rules" 2>/dev/null); then
     unknown "Could not read the branch rules of $path. See if direct pushes to the default branch are blocked."
+    return 0
+  fi
+  # The rules come from the server that the CLI is signed in to. Another server
+  # can have a repository with the same path.
+  where=$(entire repo view "/$path" --json </dev/null 2>/dev/null | jq -r '.placements[].cluster' 2>/dev/null) || where=""
+  if ! grep -qixF -- "$host" <<<"$where"; then
+    unknown "Could not confirm that the Entire server you are signed in to is the one that holds $path in this remote. See if direct pushes to its default branch are blocked."
     return 0
   fi
   default=$(git ls-remote --symref "$url" HEAD 2>/dev/null </dev/null | sed -n 's/^ref: \([^[:space:]]*\).*/\1/p' | head -n 1) || true
@@ -793,9 +891,9 @@ check_direct_pushes() {
     if [ "$pattern" = HEAD ] || { [ -n "$default" ] && [[ "$default" == $pattern ]]; }; then blocked=yes; fi
   done < <(printf '%s\n' "$rules" | sed 's/[][\\()|]/\\&/g')
   if [ -n "$blocked" ]; then
-    ok "Direct pushes to the default branch of $path are blocked"
+    ok "Direct pushes to the default branch of $path on $host are blocked"
   elif [ -n "$default" ] || [ -z "$rules" ]; then
-    fix "Direct pushes to the default branch of $path are not blocked. Devin can change it without a review." \
+    fix "Direct pushes to the default branch of $path on $host are not blocked. Devin can change it without a review." \
       "Ask an admin to run: entire repo protection add /$path HEAD --server-side-merge-only"
   else
     unknown "Could not tell which branch is the default in $path. See if direct pushes to it are blocked."
@@ -824,9 +922,111 @@ cmd_check() {
 
 # --- Uninstall ---------------------------------------------------------------
 
+# The capture agent's working files for this repository. They hold prompts and
+# tool output before Entire removes secrets. "entire disable --uninstall" can
+# leave them, for example when only the plugin has the hooks.
+records_dir() {
+  local common
+  common=$(git rev-parse --git-common-dir 2>/dev/null) || return 0
+  common=$(cd "$common" && pwd -P) || return 0
+  if [ -e "$common/entire-devin" ] || [ -L "$common/entire-devin" ]; then echo "$common/entire-devin"; fi
+}
+
+# Entire's CLI keeps its own copy in each worktree until the work is committed.
+name_cli_copies() {
+  local tree
+  git rev-parse --git-dir >/dev/null 2>&1 || return 0
+  # Git before 2.36 has no -z. There, a path with a line break is not named.
+  { git worktree list --porcelain -z 2>/dev/null || git worktree list --porcelain 2>/dev/null | tr '\n' '\0'; } |
+    while IFS= read -r -d '' tree; do
+      case "$tree" in "worktree "*) tree="${tree#worktree }" ;; *) continue ;; esac
+      [ ! -d "$tree/.entire/metadata" ] || printf '    %q\n' "$tree/.entire/metadata"
+    done
+}
+
+# True if this repository still has Entire's settings or Git hooks. Someone can
+# delete .entire by hand, and then "entire status" does not know of the hooks.
+uses_entire() {
+  local out
+  out=$("$LIB/bin/entire" status --json </dev/null 2>/dev/null) || true
+  case "$out" in *'"error":"not set up"'*) ;; *) return 0 ;; esac
+  grep -qsF '# Entire CLI hooks' "$(git rev-parse --git-path hooks)"/*
+}
+
+# "entire disable --uninstall" removes the Git hooks even if the capture agent
+# then refuses, and after that a commit saves nothing. "entire agent remove"
+# asks the agent first and changes nothing if it refuses.
+has_capture_agent() { [ -e "$LIB/bin/entire-agent-devin" ] || command -v entire-agent-devin >/dev/null; }
+
+removal_steps() {
+  if has_capture_agent; then
+    echo "commit your work and run: entire agent remove devin && entire disable --uninstall. If the first command fails, some work is not saved yet. Do not run the second. The message names the sessions and says how to save the work."
+  else
+    echo "commit your work and run: entire disable --uninstall."
+  fi
+}
+
 cmd_uninstall() {
-  local name link failed=""
-  [ $# -eq 0 ] || die "uninstall takes no options." "Run: setup.sh uninstall"
+  local option choice="" leave="" used="" records shown copies save
+  for option in "$@"; do
+    case "$option" in
+      --leave-repositories) leave=yes ;;
+      --delete-records | --keep-records)
+        [ -z "$choice" ] || [ "$choice" = "$option" ] || die "$choice and $option do not go together." "Choose one."
+        choice="$option"
+        ;;
+      *) die "unknown option for uninstall: $option" "Run: setup.sh --help" ;;
+    esac
+  done
+  # Variables such as GIT_DIR would name another repository than this one.
+  if command -v git >/dev/null; then
+    # shellcheck disable=SC2046 # Each word is a variable.
+    unset $(git rev-parse --local-env-vars)
+  fi
+  # Removing Entire from a repository needs the tools, so that comes first.
+  if find_install && git rev-parse --git-dir >/dev/null 2>&1 && uses_entire; then used=yes; fi
+  records=$(records_dir)
+  shown=$(printf '%q' "$records")
+  copies=$(name_cli_copies)
+  if [ -n "$records" ] && [ -z "$choice" ]; then
+    save="commit your work first."
+    if [ -z "$used" ]; then
+      save="do this within a day of your last turn. Run: entire enable --agent devin. Commit your work. Then run: entire session attach <session id> --agent devin. The id is the name of the .jsonl file in that folder. A commit alone is not enough, because Entire is not set up here now."
+    elif has_capture_agent; then
+      save="commit your work first. Then run: entire agent remove devin. It deletes these files. If it refuses, commit first and try again. Its message names the sessions and says how to save the work."
+    fi
+    die "the capture agent has working files in $shown. They can hold prompts and tool output with secrets still in them. Nothing was removed." \
+      "To save turns that are not in a checkpoint yet, $save Then run this again. If the files are still there, add --delete-records, which covers every worktree of this repository, or --keep-records. After either one, those turns can no longer become a checkpoint."
+  fi
+  if [ -z "$leave" ] && find_install; then
+    if ! git rev-parse --git-dir >/dev/null 2>&1; then
+      die "this is not a Git repository, so this cannot see if your repositories still use Entire. Nothing was removed." \
+        "In each repository, $(removal_steps) Then run this again with --leave-repositories."
+    elif [ -n "$used" ]; then
+      die "this repository still uses Entire. Nothing was removed." \
+        "Here and in your other repositories, $(removal_steps) Then run this again. These steps also delete settings and hooks that your team committed. If your team still uses Entire, do not commit that deletion, or leave your repositories as they are with --leave-repositories."
+    fi
+  fi
+  if [ -n "$records" ] && [ "$choice" = --delete-records ]; then
+    [ ! -L "$records" ] || die "$shown is a link, so it was not deleted. Nothing was removed." "Look at where it points, remove the link, then run this again."
+    rm -rf "$records" || die "could not delete all of $shown. Entire is still installed." "See what stops it, then run this again."
+  fi
+  uninstall_tools
+  # A session that still ran could have written the files again.
+  if [ "$choice" = --delete-records ]; then
+    [ -z "$(records_dir)" ] || die "$shown is back. A Devin session may still be running." "End the session, then run: rm -rf $shown"
+    [ -z "$records" ] || echo "Deleted the capture agent's working files in $shown."
+  elif [ -n "$records" ]; then
+    echo "Kept $shown. It can hold prompts and tool output with secrets still in them."
+  fi
+  if [ -n "$copies" ]; then
+    echo "Entire's own working copies of sessions are still in these folders. They can hold secrets too:"
+    echo "$copies"
+  fi
+}
+
+uninstall_tools() {
+  local name link failed="" had_capture=""
   if ! find_install; then
     echo "Nothing to remove. This script has not installed Entire here."
     return 0
@@ -843,23 +1043,31 @@ cmd_uninstall() {
   # Keep the CLI and the record, so the user can run this again.
   [ -z "$failed" ] || die "could not remove these plugins:$failed. The CLI is still installed." \
     "Read the message above. To remove one anyway, run: entire plugin remove <name> --force"
-  for name in entire git-remote-entire entire-devin; do
+  for name in entire git-remote-entire entire-devin entire-agent-devin; do
     link="$PREFIX/bin/$name"
     [ -L "$link" ] || continue
     case "$(readlink "$link")" in "$LIB"/*) as_owner rm -f "$link" ;; esac
   done
+  if [ -e "$LIB/bin/entire-agent-devin" ]; then had_capture=yes; fi
   as_owner rm -rf "$LIB"
   forget_token
   cat <<'EOF'
 Removed the Entire tools that this script installed.
 
 Not removed:
-  - Entire's settings and hooks in your repositories. Run "entire disable
-    --uninstall" in each repository before you remove the tools.
+  - Entire's settings and hooks in each repository where "entire disable
+    --uninstall" did not run or did not finish. Commits and pushes work there, but each commit prints
+    that Entire is missing. To remove them, install Entire again first.
   - Your sign-in, and the data and caches that Entire, Brain, and Graph saved in
     your home directory.
   - The Entire steps in your Devin blueprint. Delete them, or the next build
     installs Entire again.
+EOF
+  # This script does not know which other clones exist.
+  [ -z "$had_capture" ] || cat <<'EOF'
+  - The capture agent's working files in other repositories. They can hold
+    prompts and tool output with secrets still in them. To delete them, run this
+    in each clone: rm -rf "$(git rev-parse --git-common-dir)/entire-devin"
 EOF
 }
 
@@ -871,7 +1079,7 @@ main() {
   [ $# -eq 0 ] || shift
   case "$command" in
     install) cmd_install "$@" ;;
-    install-capture) cmd_install_capture ;;
+    install-capture) cmd_install_capture "$@" ;;
     check) cmd_check "$@" ;;
     uninstall) cmd_uninstall "$@" ;;
     help | -h | --help) usage ;;

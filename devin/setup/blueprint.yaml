@@ -6,7 +6,8 @@
 # writes to disk in the snapshot that every session starts from.
 #
 # If a network policy applies, allow install.entire.com, github.com, and
-# *.githubusercontent.com.
+# *.githubusercontent.com. The capture step also needs proxy.golang.org and
+# sum.golang.org.
 #
 # The tools go in /usr/local, or in ~/.local if the build cannot write there.
 # Before release, pin a commit on the main branch.
@@ -22,13 +23,24 @@ initialize:
   - name: Install the Entire CLI, Graph, and Brain
     run: |
       set -euo pipefail
-      commit=976144f235c0e83ae38c3526dd0f83354c99ae01
-      sha256=8ec60ad48c42b99964a92ec9881eb254da511236687e21b5938c29352fe07c98
+      commit=6ffbaa4460b32146d2c00663c05c15e0a0bfd5c2
+      sha256=0e4b7a587fea28a381dc3edff917239d41409b83af616040e683d6c95cc24396
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
       bash "$script" install
       rm -f "$script"
+  # To record Devin sessions in Entire, remove the "# " from these lines and
+  # read "Record Devin sessions" in README.md. It saves prompts and tool output.
+  # - name: Install Go
+  #   uses: github.com/actions/setup-go@v5
+  #   with:
+  #     go-version: "1.26"
+  # - name: Install the Devin capture agent
+  #   run: |
+  #     bin=/usr/local/bin
+  #     [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+  #     "$bin/entire-devin" install-capture
 
 # Devin clears the build's environment variables before each build, and some
 # builds skip initialize. Running install again sets them and repairs anything
