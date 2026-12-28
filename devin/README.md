@@ -3,8 +3,10 @@
 The Devin plugin adds five things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
-- one always-on rule, [`rules/entire.md`](rules/entire.md), that says when to use
-  Entire and which actions need your go-ahead
+- two rules: [`rules/entire.md`](rules/entire.md) is always on, and says when to
+  use Entire and which actions need your go-ahead.
+  [`rules/commands.md`](rules/commands.md) lists which command answers which
+  question, and Devin loads it when it is relevant
 - Entire's MCP server, declared in [`mcp.json`](mcp.json)
 - capture of Devin sessions, once you turn it on
 - reminders from Entire Brain, if you use it
@@ -125,7 +127,8 @@ Devin account.
 
 | Part | State |
 | --- | --- |
-| Devin reads the 12 skills, the rule and the MCP file | Checked as project files, not as an installed plugin |
+| Devin reads the 13 skills, both rules and the MCP file | Checked as project files, not as an installed plugin |
+| When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing the plugin and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |

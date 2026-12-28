@@ -121,6 +121,14 @@ test('the flags that keep auto-merge off exist', async () => {
   }
 });
 
+// The rule sends Devin to findings because of this refusal. Devin sets AI_AGENT.
+test('the CLI refuses trail comments from an agent', async () => {
+  await assert.rejects(
+    promisify(execFile)('entire', ['trail', 'comment', 'add', '-m', 'x'], { cwd: root, env: { ...process.env, AI_AGENT: 'devin_0_agent' } }),
+    /trail comments are for people/,
+  );
+});
+
 test('remember is never shown without --path, which would start another agent', () => {
   const commands = [...markdownFiles('skills'), ...markdownFiles('devin')]
     .flatMap((file) => commandsIn(readFileSync(path.join(root, file), 'utf8')))

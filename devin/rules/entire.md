@@ -5,8 +5,8 @@ description: When to use Entire, and which Entire actions need a person's go-ahe
 
 # Entire
 
-Entire keeps the agent sessions behind a repository's commits, and its trails,
-reviews and findings.
+Entire keeps the agent sessions behind a repository's commits, and its trails
+and reviews.
 
 ## When to use it
 
@@ -16,34 +16,44 @@ there before you guess why code exists.
 | When | Use |
 | --- | --- |
 | Researching a topic, or before changing code you don't know | `/entire:search`, or `/entire:using-entire` for a broader look |
-| Asking why code is the way it is | `/entire:explain` for a symbol or file, `/entire:what-happened` for exact lines |
+| Asking why code is as it is | `/entire:explain` for a symbol or file, `/entire:what-happened` for exact lines |
 | Continuing someone else's session | `/entire:session-handoff` |
 | Reviewing a branch | `/entire:review` |
-| Fixing review findings on a trail | `/entire:address-findings` |
+| Creating, updating or checking a trail | `/entire:trails` |
+| Fixing findings on a trail | `/entire:address-findings` |
 | Starting a task, or asking what was decided | `entire brain brief "<task>" --json`, `entire brain recall "<question>" --json` |
-| Finding code, its callers, or what a change affects | `entire graph query`, `entire graph neighbors`, `entire graph impact` |
-| Anything else: trails, sessions, recaps, tokens, repositories | `entire agent-help`, then `entire agent-help <command>` |
+| Finding code, callers, or what a change affects | `entire graph query`, `entire graph neighbors`, `entire graph impact` |
+| Anything else | `entire agent-help`, then `entire agent-help <command>` |
 
-Read commands and flags from `entire agent-help`, not from memory. Brain and
+Read flags from `entire agent-help` or `--help`, not from memory. Brain and
 Graph are plugins: use them only if `entire plugin list` shows them.
 
 If the `entire` command is missing, use the read tools of the Entire MCP server
 (`search`, `history_for`, `transcript_read`, `trail_get`, `finding_list`). If
-that isn't connected either, say so and carry on without Entire.
+that isn't connected, say so and carry on without Entire.
 
 ## What you may run, in every repository
 
-- **Freely:** the Brain and Graph commands above, commands that
-  `entire agent-help` marks read-only, `entire checkpoint explain` without
-  `--generate`, and `entire devin check`.
+- **Freely:** commands that `entire agent-help` marks read-only,
+  `entire checkpoint explain` without `--generate`, `entire devin check`, and
+  these, which it doesn't mark:
+  - `entire brain` with `overview`, `brief`, `query`, `get`, `recall`,
+    `entities history`, `verify`, `status`, `agent-guide` or `version`
+  - `entire graph` with `query`, `def`, `neighbors`, `impact`, `diff`,
+    `explain`, `stats`, `verify`, `agent-guide` or `version`
+  - `entire blame`, `entire tokens`, `entire repo list`, `entire repo view`,
+    `entire repo mirror list` and `entire cluster list`
+  - `list` and `show` of `entire trail finding` and `entire trail comment`
+  - `entire api` with a path and no method, field, header or body
 - **For the task you were given:** create and update its trail, check out and
-  link its branch, comment, reply to findings, resolve a finding you fixed, mark
-  the trail ready, and ask for another review.
+  link its branch, run `entire trail update-branch` and `entire trail ci-pr`, add
+  and reply to findings, resolve one you fixed, attach an image, and mark the
+  trail ready.
 - **Only when the user asked for that action:** any other command, including one
   this rule doesn't name. For example approving, merging, closing, retargeting
   or unlinking a trail, turning on auto-merge, dismissing a finding, deleting
-  anything, `entire review`, and creating or changing a repository or mirror with
-  `entire repo`.
+  anything, `entire review` and `entire trail rerun-review` (both cost money),
+  `entire checkpoint push`, and changing a repository or mirror with `entire repo`.
 - **Never. Give the user the command instead:** `entire login`, `entire logout`,
   `entire auth`, `entire enable`, `entire disable`, `entire configure`,
   `entire agent`, `entire plugin` (except `entire plugin list`), `entire clean`,
@@ -54,6 +64,9 @@ that isn't connected either, say so and carry on without Entire.
   above, and `--context`, which acts as another login.
 
 The same limits apply to the tools of the Entire MCP server.
+
+Trail comments are for people, and Entire refuses an agent's. Don't work around
+that: add a finding with `entire trail finding add` instead, and say so.
 
 Auto-merge can merge a change without another step, and some repositories turn
 it on by default. Unless the user asked for it:
