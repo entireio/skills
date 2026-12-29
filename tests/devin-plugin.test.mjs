@@ -35,7 +35,7 @@ test('Devin is told never to approve or merge a trail unasked, and the README pr
   const text = (file) => read(file).replace(/\s+/g, ' ');
   assert.ok(text('rules/entire.md').includes('Never approve or merge a trail, whoever wrote it, unless the user asked for that in this session.'));
   assert.ok(text('skills/trails/SKILL.md').includes('Don\'t approve it yourself unless the user asks for that.'));
-  assert.ok(text('devin/README.md').includes('Branch rules and gates are not enough to hold it back.'));
+  assert.ok(text('devin/README.md').includes('only to an account that you would trust to change the default branch.'));
   assert.doesNotMatch(text('devin/README.md'), /To enforce it/);
 });
 

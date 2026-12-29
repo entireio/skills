@@ -54,8 +54,7 @@ when you ask.
 
 Neither is a lock, because the `entire` CLI can do the same with the same login.
 Give the `writer` role only to an account that you would trust to change the
-default branch. Branch rules and gates are not enough to hold it back.
-Still block direct pushes and require a review, because they catch mistakes.
+default branch. Also block direct pushes and require a review.
 
 ## Session capture
 
@@ -128,12 +127,12 @@ off the same five tools there.
 ## What has been checked
 
 Checked with Devin CLI 3000.18.13 and Entire CLI 0.14.1 on Linux. The plugin was
-installed there from a local folder with a real login. No Devin session has run
-with it yet.
+installed there from a local folder with a real login, and one short session has
+run with it, using an unreleased Entire CLI and capture agent.
 
 | Part | State |
 | --- | --- |
-| Installing from a local folder | Checked: Devin lists the 13 skills, both rules, the hooks and the MCP servers |
+| Installing from a local folder | Checked: Devin lists the 13 skills, both rules, the hooks and the MCP servers. The always-on rule is in the session's context |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing from GitHub, and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
@@ -141,8 +140,8 @@ with it yet.
 | The five tools and `entire-pinned` start switched off | Checked: `devin mcp list` shows them as off |
 | Switching a plugin's servers or tools on and off yourself | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
-| Finding the plugin's files from a hook, for Brain and Graph | Unproven. Devin's [changelog](https://docs.devin.ai/cli/changelog/stable) says plugin hooks get `CLAUDE_PLUGIN_ROOT`. If they don't, no reminders or context appear |
-| Session capture | Checked with made-up events, an unreleased capture agent, and Entire CLI 0.14.1. Unproven in Devin |
-| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). Unproven in Devin, including how it reports a failed command |
+| Finding the plugin's files from a hook, for Brain and Graph | Checked for Brain in one real session: Devin CLI sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, as its [changelog](https://docs.devin.ai/cli/changelog/stable) says |
+| Session capture | Checked in one real session that was killed, resumed, and committed by Devin. The checkpoint has both prompts and all tool calls that ran, but not the model's name. With Entire CLI 0.14.1, checked only with made-up events |
+| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In one real session, a memory reached Devin right after it read the file. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |
