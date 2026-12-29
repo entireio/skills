@@ -18,7 +18,7 @@ For Devin cloud, copy [`blueprint.yaml`](blueprint.yaml) into your organization 
 
 On your own machine, run `entire login`. Devin cloud sessions sign in as a [service account](https://docs.entire.com/guides/configuration/service-accounts), with no secret to store.
 
-1. Create a service account for Devin. Give it access only to the repositories that Devin works in: it can read every stored session in each one.
+1. Create a service account for Devin. Give it access only to the repositories that Devin works in: it can read every stored session in each one. Read [Before you let Devin push](#before-you-let-devin-push) to choose its role.
 2. Bind it to your Devin organization and one Devin environment:
 
    ```bash
@@ -73,14 +73,19 @@ It saves prompts, replies, tool output, and Devin's thinking. Entire removes the
 
 The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
 
-`entire devin check` says when the last capture failed. Capture is tested with made-up session events, not with a real Devin session. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
+`entire devin check` says when the last capture failed. Capture is tested with made-up session events, and in a few real sessions of Devin CLI on Linux with an unreleased Entire CLI. There the checkpoint lacks the model's name. It has not run in Devin cloud or Devin Desktop. To save a cloud session on Entire, Devin's service account needs the `writer` role. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
 
 ## Before you let Devin push
 
-Two settings stop a merge that nobody approved. An admin sets both:
+Choose the role of Devin's service account first:
+
+- **`reader`:** Devin can't push to Entire. Neither its commits nor its sessions are saved there.
+- **`writer`:** Devin can push its commits, and its sessions with them. Give this role only to an account that you would trust to change the default branch.
+
+An admin also sets these two. They protect against mistakes:
 
 - **Block direct pushes** to the default branch. For a repository hosted on Entire, run `entire repo protection add <repo> HEAD --server-side-merge-only`. For a GitHub mirror, use GitHub's branch rules, and make them cover the Entire GitHub App.
-- **A blocking Human Review gate** that does not count the author's own review.
+- **A blocking Human Review gate** in which the author's own approval does not count. Require one approval, or two if your team can, and reset approvals after a push. With two, a trail that Devin opened needs two other approvals. Set it in the repository's settings on entire.com.
 
 `entire devin check` reads the first setting for repositories on the Entire server that you are signed in to. It lists the rest as not checked.
 

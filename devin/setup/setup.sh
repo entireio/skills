@@ -849,8 +849,8 @@ check_repo() {
   fi
 }
 
-# Devin can merge from its shell, whatever its MCP settings say. Only the
-# repository's own rules stop a merge that nobody approved.
+# Devin can merge from its shell, whatever its MCP settings say. Only someone who
+# manages the service account can list its roles, so the check only asks.
 check_merge_rules() {
   local urls url path others=""
   # A remote can push to another address than it fetches from, or to several.
@@ -869,7 +869,10 @@ check_merge_rules() {
       note "No Entire remote here. If this repository is mirrored on Entire, run: entire repo remote add entire"
     unknown "Branch rules on GitHub are not checked. They must block direct pushes, and cover the Entire GitHub App if you push through a mirror."
   fi
-  unknown "Whether a merge needs a human review that the author cannot give. Look in the repository's settings on entire.com."
+  if find_install && read_sign_in; then
+    unknown "Which role Devin's service account has. Give it writer only if you would trust it to change the default branch. An admin can list its roles with: entire service-account grants $SERVICE_ACCOUNT"
+  fi
+  unknown "Whether the Human Review gate is blocking. Look in the repository's settings on entire.com."
 }
 
 # check_direct_pushes URL PATH: for one repository that is hosted on Entire.

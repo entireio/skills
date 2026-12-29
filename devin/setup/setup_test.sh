@@ -354,6 +354,8 @@ test_check_every_devin_hook() {
   hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
   hasnt "$OUT" "not fully captured"; has "$OUT" "2 could not be checked."
+  # On a person's own machine, no service account signs in.
+  hasnt "$OUT" "service account has"
 
   # The agent keeps this file while the last capture has failed. Its text can
   # come from a session, so the check must not repeat it.
@@ -822,6 +824,9 @@ test_sign_in_and_reuse() {
   new_repo
   run entire devin check; has "$OUT" "Signed in to Entire (service account)"
   has "$OUT" "entire service-account bindings $ACCOUNT"
+  mkdir -p .entire
+  echo '{"enabled": true}' >.entire/settings.json
+  run entire devin check; has "$OUT" "entire service-account grants $ACCOUNT"
   # The check still sees the variables that the CLI hides from plugins.
   touch "$T/oidc_token"
   echo refuse >"$T/server/mode"; rm -rf "$CACHE"
