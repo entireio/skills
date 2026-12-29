@@ -1,6 +1,7 @@
 // Runs the Devin hook the way hooks.json starts it. Needs Node, sh and python3:
 // node --test tests/devin-hooks.test.mjs
-// The last test also needs git and the Entire CLI with Brain, and is skipped without them.
+// One test also needs bash, and the last needs git and the Entire CLI with Brain. Each is
+// skipped without them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -90,6 +91,22 @@ test('every session event is passed on, silently, whatever Entire does', (t) => 
       assert.equal(readFileSync(path.join(dir, 'stdin'), 'utf8'), event);
       assert.ok(!existsSync(path.join(dir, 'ran')));
     }
+  }
+});
+
+// bash reports a crashed program itself, on its own error output. macOS runs hooks with an
+// old bash that does so even as sh. Newer ones, and dash, only do it when started as bash.
+const bash = spawnSync('bash', ['--version']).status === 0;
+test('a crash shows nothing in bash either', { skip: !bash && 'bash is not installed' }, (t) => {
+  const dir = setup(t, 'kill -SEGV $$');
+  const python = path.join(dir, 'bin/python3');
+  writeFileSync(python, '#!/bin/sh\nkill -SEGV $$\n');
+  chmodSync(python, 0o755);
+  const start = (command) => spawnSync('bash', ['-c', command], { ...options(dir), input: '{}', encoding: 'utf8' });
+  assert.match(start('entire >/dev/null 2>&1; exit 0').stderr, /entire/, 'bash no longer reports a crash, so this test shows nothing');
+  for (const { command } of Object.values(events).flat().flatMap(({ hooks }) => hooks)) {
+    const { status, stdout, stderr } = start(command);
+    assert.deepEqual([status, stdout, stderr], [0, '', ''], command);
   }
 });
 

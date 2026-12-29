@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; entire hooks devin session-start >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { entire hooks devin session-start; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; entire hooks devin user-prompt-submit >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { entire hooks devin user-prompt-submit; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; entire hooks devin post-tool-use >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { entire hooks devin post-tool-use; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -40,7 +40,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; command -v python3 >/dev/null 2>&1 && python3 -I \"${CLAUDE_PLUGIN_ROOT}/devin/hooks/brain-reminders.py\" 2>/dev/null; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { command -v python3 >/dev/null && python3 -I \"${CLAUDE_PLUGIN_ROOT}/devin/hooks/brain-reminders.py\"; } 2>/dev/null; exit 0",
             "timeout": 5
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; entire hooks devin stop >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { entire hooks devin stop; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; entire hooks devin session-end >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; { entire hooks devin session-end; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
