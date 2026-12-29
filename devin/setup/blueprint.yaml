@@ -23,8 +23,8 @@ initialize:
   - name: Install the Entire CLI, Graph, and Brain
     run: |
       set -euo pipefail
-      commit=b17fa74346aaadf16199ebc35ad3d0fd67b748bf
-      sha256=63eee17a4366e2b75a0af906ffb826a1d0650acbc58c445883e7fd7aa2ffab80
+      commit=95eaff151f483c2d8376a3a56f78117daddd3f69
+      sha256=6d73256dc6aa0b55c1986c4d70dadc5ad2db0e708b893db8235efae5ca3cdc0c
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
