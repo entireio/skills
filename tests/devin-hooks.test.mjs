@@ -167,6 +167,24 @@ test('calls that overlap show a memory once', async (t) => {
   assert.equal(shown.filter(Boolean).length, 1);
 });
 
+test('a call waits while another records what it showed', async (t) => {
+  const dir = setup(t, `printf %s '${facts(GOTCHA)}'`);
+  assert.ok(run(dir, read()).context);
+  // Take back what was recorded, and record it again only when the lock is released.
+  const folder = path.join(dir, 'data/brain-reminders');
+  const other = spawn('python3', ['-c', `import fcntl, sys, time
+f = open(sys.argv[1], "r+")
+fcntl.flock(f, fcntl.LOCK_EX)
+shown = f.read()
+f.truncate(0)
+print("locked", flush=True)
+time.sleep(1.5)
+f.seek(0)
+f.write(shown)`, path.join(folder, readdirSync(folder)[0])]);
+  await new Promise((resolve) => other.stdout.once('data', resolve));
+  silent(run(dir, read()));
+});
+
 test('state stays in its own private folder, whatever the session is called', (t) => {
   const dir = setup(t, `printf %s '${facts(GOTCHA)}'`);
   assert.ok(run(dir, read('../../escaped')).context);
@@ -292,6 +310,15 @@ test('nothing runs when PATH has a relative or empty entry', (t) => {
     silent(run(dir, read(), { PATH }));
     assert.ok(!existsSync(path.join(dir, 'ran')), PATH);
   }
+});
+
+test('outside a repository, Brain is not asked and nothing is stored', (t) => {
+  const dir = setup(t, 'touch "$HOME/ran"');
+  rmSync(path.join(dir, 'project/.git'), { recursive: true });
+  silent(run(dir, read()));
+  silent(run(dir, exec({ success: false, output: 'boom', error: null })));
+  assert.ok(!existsSync(path.join(dir, 'ran')));
+  assert.deepEqual(readdirSync(path.join(dir, 'data')), []);
 });
 
 test('Brain is asked only about files in the project\'s own repository', (t) => {
