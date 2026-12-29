@@ -66,8 +66,8 @@ devin mcp login entire
 
 Don't use `devin mcp add` for this server: it leaves the five tools above on. To
 stop using the server, run `devin mcp disable -s user entire`. A sign-in can
-expire. If the message above comes back, press Esc, run `devin mcp logout entire`
-and sign in again.
+expire, which we haven't tested. If the message above comes back, press Esc, run
+`devin mcp logout entire` and sign in again.
 
 `https://mcp.entire.com/mcp` reaches every region. To keep traffic in one, use
 `https://<region>.mcp.entire.com/mcp`, with `us`, `eu`, `uk`, `in`, `sg`, `au`
@@ -163,6 +163,6 @@ have run with it, using an unreleased Entire CLI and capture agent.
 | The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
 | Finding the plugin's files from a hook, for Brain and Graph | Checked for Brain in one real session: Devin CLI sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, as its [changelog](https://docs.devin.ai/cli/changelog/stable) says |
 | Session capture | Checked in one real session that was killed, resumed, and committed by Devin. The checkpoint has both prompts and all tool calls that ran. A checkpoint made during a session's first turn lacks the model's name. With Entire CLI 0.14.1, checked only with made-up events |
-| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. Given a risky task, Devin warned about the risk in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
+| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |
