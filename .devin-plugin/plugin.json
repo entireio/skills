@@ -11,6 +11,5 @@
   "keywords": ["entire", "skills", "handoff", "what-happened", "agent-workflows", "plugins"],
   "skills": "skills",
   "rules": ["rules/entire.md", "rules/commands.md"],
-  "mcpServers": { "paths": ["devin/mcp.json"], "exclusive": true },
   "hooks": { "paths": ["devin/hooks/hooks.json"], "exclusive": true }
 }

@@ -31,8 +31,9 @@ Graph are plugins: use them only if `entire plugin list` shows them.
 In every command, put text in single quotes and write a `'` in it as `'\''`.
 Inside double quotes the shell runs backticks and `$(...)`.
 
-If the `entire` command is missing, use the read tools of the Entire MCP server.
-If that isn't connected, say so and carry on without Entire.
+Never call the Entire MCP server while the `entire` command works: without a
+sign-in, the call can wait forever. If the command is missing, use the server's
+read tools. If that isn't connected, say so and carry on without Entire.
 
 ## What you may run, in every repository
 

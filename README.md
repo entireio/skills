@@ -321,11 +321,9 @@ Copilot auto-discovers skills from `.copilot/skills/`.
 
 ```bash
 devin plugins install entireio/skills
-devin mcp login entire
 ```
 
-This adds the skills, a short rule about when to use Entire, and Entire's MCP
-server. It has not been tested in a signed-in Devin yet. See
+This adds the skills and a short rule about when to use Entire. So far it has been tried only in a few signed-in Devin CLI sessions on Linux. See
 [devin/README.md](devin/README.md) for settings and limits.
 
 </details>

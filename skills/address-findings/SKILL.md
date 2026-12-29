@@ -90,7 +90,7 @@ quotes, because a pasted link can hide a command:
 | `…/<forge>/<project>/-/trails/<P>` | `'<P>'` |
 | A bare number or trail ID | `'<number or ID>'` |
 | A branch name | `--branch '<name>'` |
-| Nothing | empty: the CLI uses the current branch's trail |
+| Nothing | leave `<sel>` out, without `''` in its place: the CLI uses the current branch's trail |
 
 Pass `<sel>` as the first argument after the subcommand (for example
 `entire trail finding apply <sel> '<finding-id>'`); a branch selector goes in as

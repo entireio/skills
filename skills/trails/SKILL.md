@@ -78,7 +78,7 @@ Never pass a URL to a command. Turn it into a selector, written `<sel>` below:
 | `…/<repo>/-/trails/<P>/changes/<n>` or `…/<repo>/trails/<n>` | `'<repo>/<n>'` |
 | `…/-/trails/<P>`, a bare number or a trail ID | `'<P>'` |
 | A branch name | `--branch '<name>'` |
-| Nothing | empty: the CLI uses the current branch's trail |
+| Nothing | leave `<sel>` out, without `''` in its place: the CLI uses the current branch's trail |
 
 Keep the single quotes: a pasted link can hide a command. Trails and changes are
 numbered separately, so never swap `<P>` and `<n>`. When the URL's project is

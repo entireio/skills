@@ -1,13 +1,12 @@
 # Entire for Devin (preview)
 
-The Devin plugin adds five things:
+The Devin plugin adds four things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
 - two rules: [`rules/entire.md`](../rules/entire.md) is always on, and says when to
   use Entire and which actions need your go-ahead.
   [`rules/commands.md`](../rules/commands.md) lists which command answers which
   question, and Devin loads it when it is relevant
-- Entire's MCP server, declared in [`mcp.json`](mcp.json)
 - capture of Devin sessions, once you turn it on
 - reminders from Entire Brain, if you use it
 
@@ -24,17 +23,13 @@ the CLI, Graph and Brain, and checks the setup.
 ```bash
 devin auth login
 devin plugins install entireio/skills
-devin mcp login entire
 ```
 
 The install asks before it goes on. It also adds the plugin to your personal
 plugins, so your cloud sessions and other devices get it. For this machine only,
 clone this repository and run `devin plugins install --local <folder>`.
 
-In the web app, add the plugin in Customize and connect the `entire` server
-under MCPs. Each person signs in with their own Entire account, and Devin then
-has all of that person's access to Entire. Use an account that reaches only what
-Devin needs.
+In the web app, add the plugin in Customize.
 
 An install follows this repository's default branch. To stay on a version you
 have reviewed, [pin the plugin](https://docs.devin.ai/product-guides/plugins#pinning-a-plugin)
@@ -44,13 +39,52 @@ to a full commit in your organization's manifest:
 { "requiredPlugins": [{ "source": "github", "repo": "entireio/skills", "sha": "<40-character commit>" }] }
 ```
 
-## Tools that start switched off
+## Entire's MCP server
 
-`change_approve`, `change_merge`, `change_update`, `trail_add_change` and
-`api_write` are listed in `disabledTools`, so Devin can't see them. The first
-three approve, merge or retarget a change, and `trail_add_change` can open one
-that a repository merges by itself. The rule tells Devin to do these things only
-when you ask.
+You don't need it where Devin can run the `entire` command: the skills use that.
+The plugin leaves the server out, because Devin waits when it calls a server
+that nobody has signed in to. If you see `Waiting for auth for entire`, press Esc.
+
+To add it to the Devin CLI, put this entry in `~/.config/devin/mcp_config.json`:
+
+```json
+{
+  "mcpServers": {
+    "entire": {
+      "url": "https://mcp.entire.com/mcp",
+      "disabledTools": ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"]
+    }
+  }
+}
+```
+
+Then sign in:
+
+```bash
+devin mcp login entire
+```
+
+Don't use `devin mcp add` for this server: it leaves the five tools above on. To
+stop using the server, run `devin mcp disable -s user entire`. A sign-in can
+expire. If the message above comes back, press Esc, run `devin mcp logout entire`
+and sign in again.
+
+`https://mcp.entire.com/mcp` reaches every region. To keep traffic in one, use
+`https://<region>.mcp.entire.com/mcp`, with `us`, `eu`, `uk`, `in`, `sg`, `au`
+or `br`.
+
+In the web app, add the same address as your own server, and switch off the same
+five tools there.
+
+Each person signs in with their own Entire account, and Devin then has all of
+that person's access to Entire. Use an account that reaches only what Devin needs.
+
+## What Devin may approve and merge
+
+The rule tells Devin to approve, merge or retarget a change only when you ask.
+That is why `change_approve`, `change_merge`, `change_update`, `trail_add_change`
+and `api_write` are in the list above. `trail_add_change` can open a change that a
+repository merges by itself.
 
 Neither is a lock, because the `entire` CLI can do the same with the same login.
 Give the `writer` role only to an account that you would trust to change the
@@ -113,35 +147,22 @@ Pin it the same way as this plugin. It is off until you set the variable. Its
 other two switches, for edits and searches, need a version newer than 0.6.0,
 which only knows another agent's tool names.
 
-## Use one region
-
-`entire` reaches every region. To keep traffic in one region, turn off `entire`,
-turn on `entire-pinned`, and enter the region as `ENTIRE_MCP_REGION` when you
-connect it. Enter only `us`, `eu`, `uk`, `in`, `sg`, `au` or `br`: the value
-becomes part of the server's address.
-
-If your Devin surface doesn't let you switch a plugin's server, turn `entire`
-off and add `https://<region>.mcp.entire.com/mcp` as your own MCP server. Switch
-off the same five tools there.
-
 ## What has been checked
 
 Checked with Devin CLI 3000.18.13 and Entire CLI 0.14.1 on Linux. The plugin was
-installed there from a local folder with a real login, and one short session has
-run with it, using an unreleased Entire CLI and capture agent.
+installed there from a local folder with a real login, and a few short sessions
+have run with it, using an unreleased Entire CLI and capture agent.
 
 | Part | State |
 | --- | --- |
-| Installing from a local folder | Checked: Devin lists the 13 skills, both rules, the hooks and the MCP servers. The always-on rule is in the session's context |
+| Installing from a local folder | Checked: Devin lists the 13 skills, both rules and the hooks. The always-on rule is in the session's context |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing from GitHub, and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
-| The five tools and `entire-pinned` start switched off | Checked: `devin mcp list` shows them as off |
-| Switching a plugin's servers or tools on and off yourself | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
-| `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
+| The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
 | Finding the plugin's files from a hook, for Brain and Graph | Checked for Brain in one real session: Devin CLI sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, as its [changelog](https://docs.devin.ai/cli/changelog/stable) says |
-| Session capture | Checked in one real session that was killed, resumed, and committed by Devin. The checkpoint has both prompts and all tool calls that ran, but not the model's name. With Entire CLI 0.14.1, checked only with made-up events |
-| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In one real session, a memory reached Devin right after it read the file. Unproven: how Devin reports a failed command |
+| Session capture | Checked in one real session that was killed, resumed, and committed by Devin. The checkpoint has both prompts and all tool calls that ran. A checkpoint made during a session's first turn lacks the model's name. With Entire CLI 0.14.1, checked only with made-up events |
+| Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. Given a risky task, Devin warned about the risk in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |

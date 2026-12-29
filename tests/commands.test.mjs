@@ -99,6 +99,20 @@ test('the checker itself rejects a command and a flag that do not exist', async 
   assert.match(await problem('search VALUE -Z'), /has no -Z/);
 });
 
+// Devin once passed '' for a selector that the skill called empty, and the CLI refuses that.
+test('skills say to leave an unused trail selector out, because the CLI refuses an empty one', async () => {
+  // Without a login, so that this can never reach Entire.
+  const { ENTIRE_TOKEN, ...env } = process.env;
+  Object.assign(env, { ENTIRE_TOKEN_STORE: 'file', ENTIRE_TOKEN_STORE_PATH: path.join(root, 'no-such-login.json') });
+  const refused = await promisify(execFile)('entire', ['trail', 'finding', 'resolve', '', 'finding-1', '-m', 'x'], { env })
+    .then(() => '', (error) => error.stderr);
+  assert.match(refused, /selector cannot be empty/);
+  for (const skill of ['trails', 'address-findings']) {
+    const text = readFileSync(path.join(root, 'skills', skill, 'SKILL.md'), 'utf8');
+    assert.match(text, /\| Nothing \| leave `<sel>` out, without `''` in its place/, skill);
+  }
+});
+
 test('the checker finds commands in code spans and in fenced code', () => {
   const markdown = 'Run `entire search "a b" --json` or `entire\ncheckpoint list`.\n\n```bash\ncd "<repo>" && X=0 entire version\n'
     + '$ entire status\nid=$(entire session current)\nentire recap \\\n  --week\n```\n';

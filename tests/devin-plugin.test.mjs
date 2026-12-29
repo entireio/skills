@@ -10,7 +10,7 @@ const read = (file) => readFileSync(path.join(root, file), 'utf8');
 const json = (file) => JSON.parse(read(file));
 
 const manifest = json('.devin-plugin/plugin.json');
-const servers = json('devin/mcp.json').mcpServers;
+const servers = JSON.parse(read('devin/README.md').match(/```json\n(\{\n  "mcpServers"[\s\S]*?)```/)[1]).mcpServers;
 
 // Fields listed on https://docs.devin.ai/cli/extensibility/plugins/overview
 const MANIFEST_FIELDS = [
@@ -63,7 +63,7 @@ test('session-handoff checks a session id before using it in a command', () => {
 });
 
 test('every path in the manifest exists inside the plugin', () => {
-  for (const entry of [manifest.skills, ...manifest.rules, ...manifest.mcpServers.paths, ...manifest.hooks.paths]) {
+  for (const entry of [manifest.skills, ...manifest.rules, ...manifest.hooks.paths]) {
     assert.ok(!path.isAbsolute(entry) && !entry.split('/').includes('..'), `${entry} leaves the plugin`);
     assert.ok(existsSync(path.join(root, entry)), `${entry} does not exist`);
   }
@@ -82,8 +82,6 @@ test('MCP servers use only documented fields and carry no credential', () => {
     assert.deepEqual(Object.keys(server).filter((key) => !SERVER_FIELDS.includes(key)), [], name);
     assert.equal(server.headers, undefined, name);
     assert.equal(server.headerScript, undefined, name);
-    // One shared connection would let every member act as the same person.
-    assert.equal(server.tokenScope, 'user', name);
   }
 });
 
@@ -93,14 +91,14 @@ test('risky MCP tools start switched off', () => {
   }
 });
 
-test('only the default MCP server starts on, and its address needs no setting', () => {
-  assert.equal(manifest.mcpServers.exclusive, true);
-  // Devin documents ${NAME:-default} for a plugin's server, filled in when an admin
-  // connects it. That is untested here. In a project's own MCP file, Devin CLI
-  // 3000.18.13 did not expand it, so the default server doesn't depend on it.
-  assert.deepEqual(Object.keys(servers).filter((name) => !servers[name].disabled), ['entire']);
+// Devin CLI 3000.18.13 waits without end when it calls a server without a sign-in. It hides a
+// plugin's server that ships switched off, so nobody could switch it on.
+test('the plugin brings no MCP server, and the README tells how to add it', () => {
+  assert.equal(manifest.mcpServers, undefined);
+  for (const file of ['.mcp.json', 'mcp.json', 'devin/mcp.json']) assert.ok(!existsSync(path.join(root, file)), file);
+  assert.deepEqual(Object.keys(servers), ['entire']);
   assert.equal(servers.entire.url, 'https://mcp.entire.com/mcp');
-  assert.equal(servers['entire-pinned'].url, 'https://${ENTIRE_MCP_REGION}.mcp.entire.com/mcp');
+  assert.ok(read('devin/README.md').includes("Don't use `devin mcp add` for this server"));
 });
 
 test('the rule is always on, short, and names skills that exist', () => {
