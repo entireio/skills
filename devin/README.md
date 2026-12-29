@@ -73,8 +73,8 @@ and sign in again.
 `https://<region>.mcp.entire.com/mcp`, with `us`, `eu`, `uk`, `in`, `sg`, `au`
 or `br`.
 
-In the web app, add the same address as your own server, and switch off the same
-five tools there.
+In the web app, you can add the same address as your own server. We haven't checked
+whether the five tools can be switched off there. If they can't, Devin sees them.
 
 Each person signs in with their own Entire account, and Devin then has all of
 that person's access to Entire. Use an account that reaches only what Devin needs.

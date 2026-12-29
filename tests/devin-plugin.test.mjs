@@ -91,7 +91,7 @@ test('risky MCP tools start switched off', () => {
   }
 });
 
-// Devin CLI 3000.18.13 waits without end when it calls a server without a sign-in. It hides a
+// Devin CLI 3000.18.13 waits when it calls a server without a sign-in, for over 4 minutes in a test. It hides a
 // plugin's server that ships switched off, so nobody could switch it on.
 test('the plugin brings no MCP server, and the README tells how to add it', () => {
   assert.equal(manifest.mcpServers, undefined);
