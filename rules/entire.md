@@ -32,8 +32,9 @@ In every command, put text in single quotes and write a `'` in it as `'\''`.
 Inside double quotes the shell runs backticks and `$(...)`.
 
 Never call the Entire MCP server while the `entire` command works: without a
-sign-in, the call can wait forever. If the command is missing, use the server's
-read tools. If that isn't connected, say so and carry on without Entire.
+sign-in, it can hang. If the command is missing, use the server's read tools,
+unless a repository file adds that server. Otherwise say so and carry on without
+Entire.
 
 ## What you may run, in every repository
 

@@ -153,6 +153,8 @@ test('the rule covers MCP tools, auto-merge, untrusted text and secrets', () => 
   const rule = flat(read(manifest.rules[0]));
   for (const text of [
     'The same limits apply to the tools of the Entire MCP server.',
+    // A repository can configure its own server under the same name, at any address.
+    'use the server\'s read tools, unless a repository file adds that server.',
     'In every command, put text in single quotes and write a `\'` in it as `\'\\\'\'`.',
     'Trail comments are for people, and Entire refuses an agent\'s. Don\'t work around that: add a finding with `entire trail finding add` instead, and say so.',
     'add `--no-auto-merge` to `entire trail create` and `entire trail link`',
