@@ -3,9 +3,9 @@
 The Devin plugin adds five things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
-- two rules: [`rules/entire.md`](rules/entire.md) is always on, and says when to
+- two rules: [`rules/entire.md`](../rules/entire.md) is always on, and says when to
   use Entire and which actions need your go-ahead.
-  [`rules/commands.md`](rules/commands.md) lists which command answers which
+  [`rules/commands.md`](../rules/commands.md) lists which command answers which
   question, and Devin loads it when it is relevant
 - Entire's MCP server, declared in [`mcp.json`](mcp.json)
 - capture of Devin sessions, once you turn it on
@@ -26,6 +26,10 @@ devin auth login
 devin plugins install entireio/skills
 devin mcp login entire
 ```
+
+The install asks before it goes on. It also adds the plugin to your personal
+plugins, so your cloud sessions and other devices get it. For this machine only,
+clone this repository and run `devin plugins install --local <folder>`.
 
 In the web app, add the plugin in Customize and connect the `entire` server
 under MCPs. Each person signs in with their own Entire account, and Devin then
@@ -122,17 +126,19 @@ off the same five tools there.
 
 ## What has been checked
 
-Checked with Devin CLI 3000.18.13 and Entire CLI 0.14.1 on Linux, without a
-Devin account.
+Checked with Devin CLI 3000.18.13 and Entire CLI 0.14.1 on Linux. The plugin was
+installed there from a local folder with a real login. No Devin session has run
+with it yet.
 
 | Part | State |
 | --- | --- |
-| Devin reads the 13 skills, both rules and the MCP file | Checked as project files, not as an installed plugin |
+| Installing from a local folder | Checked: Devin lists the 13 skills, both rules, the hooks and the MCP servers |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
-| Installing the plugin and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
+| Installing from GitHub, and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
-| Switching a plugin's servers or tools on and off | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
+| The five tools and `entire-pinned` start switched off | Checked: `devin mcp list` shows them as off |
+| Switching a plugin's servers or tools on and off yourself | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | `ENTIRE_MCP_REGION` in an installed plugin | Unproven: [plugin MCP docs](https://docs.devin.ai/product-guides/plugin-mcp-setups) |
 | Finding the plugin's files from a hook, for Brain and Graph | Unproven. Devin's [changelog](https://docs.devin.ai/cli/changelog/stable) says plugin hooks get `CLAUDE_PLUGIN_ROOT`. If they don't, no reminders or context appear |
 | Session capture | Checked with made-up events, an unreleased capture agent, and Entire CLI 0.14.1. Unproven in Devin |

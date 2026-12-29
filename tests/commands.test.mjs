@@ -107,7 +107,7 @@ test('the checker finds commands in code spans and in fenced code', () => {
   ]);
 });
 
-for (const file of [...markdownFiles('skills'), ...markdownFiles('devin')]) {
+for (const file of [...markdownFiles('skills'), ...markdownFiles('devin'), ...markdownFiles('rules')]) {
   test(`${file} names only real commands and flags`, async () => {
     const commands = [...new Set(commandsIn(readFileSync(path.join(root, file), 'utf8')))];
     const problems = (await Promise.all(commands.map(problem))).filter(Boolean);
@@ -130,7 +130,7 @@ test('the CLI refuses trail comments from an agent', async () => {
 });
 
 test('remember is never shown without --path, which would start another agent', () => {
-  const commands = [...markdownFiles('skills'), ...markdownFiles('devin')]
+  const commands = [...markdownFiles('skills'), ...markdownFiles('devin'), ...markdownFiles('rules')]
     .flatMap((file) => commandsIn(readFileSync(path.join(root, file), 'utf8')))
     .filter((command) => command.startsWith('brain remember'));
   assert.ok(commands.length > 1);
@@ -156,7 +156,7 @@ test('commands put every placeholder for text, a name or an id in single quotes'
     + "git diff '<base>..HEAD'\nentire trail show <sel>\n```\nRun `git log -- <file>`.\n"),
   ['entire trail finding reply 4 -m "<answer>"', 'git diff <base>..HEAD', 'git log -- <file>']);
   // Not devin/setup: a person types those commands, with their own repository's name.
-  for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('devin/rules')]) {
+  for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('rules')]) {
     assert.deepEqual(unquotedPlaceholders(readFileSync(path.join(root, file), 'utf8')), [], file);
   }
 });
@@ -171,7 +171,7 @@ test('the selector tables quote every selector built from a link', () => {
 });
 
 test('a skill that takes free text says how to write a quote in it', () => {
-  for (const file of [...markdownFiles('skills'), 'devin/rules/entire.md']) {
+  for (const file of [...markdownFiles('skills'), 'rules/entire.md']) {
     const text = readFileSync(path.join(root, file), 'utf8');
     if (/ '<[^'>]* [^'>]*>'/.test(text)) assert.match(text, /[Ww]rite (each|a) `'`[^.]* as `'\\''`/, file);
   }
@@ -185,7 +185,7 @@ test('the rule covers every command the CLI leaves to the user', async () => {
   const { stdout } = await promisify(execFile)('entire', ['agent-help', '--json'], { cwd: root });
   const users = JSON.parse(stdout).subcommands.filter((command) => command.audience === 'user-owned');
   assert.ok(users.length > 0);
-  const limits = readFileSync(path.join(root, 'devin/rules/entire.md'), 'utf8')
+  const limits = readFileSync(path.join(root, 'rules/entire.md'), 'utf8')
     .split('**Only when the user asked for that action:**')[1].split('\n\n')[0];
   assert.deepEqual(users.map(({ name }) => name)
     .filter((name) => !limits.includes(`\`entire ${name}\``) && !COVERED_UNNAMED.includes(name)), []);

@@ -32,8 +32,20 @@ test('the manifest uses only documented fields and a valid name', () => {
 });
 
 test('the manifest loads two rules and one hook file, and nothing by convention', () => {
-  assert.deepEqual(manifest.rules, ['devin/rules/entire.md', 'devin/rules/commands.md']);
+  assert.deepEqual(manifest.rules, ['rules/entire.md', 'rules/commands.md']);
   assert.deepEqual(manifest.hooks, { paths: ['devin/hooks/hooks.json'], exclusive: true });
+});
+
+// Real Devin (3000.18.13) loads rule files only from a rules/ folder at the plugin's root.
+// It ignores a listed file anywhere else without a warning.
+test('every rule is a file directly in rules/, and every file there is listed', () => {
+  assert.deepEqual([...manifest.rules].sort(), readdirSync(path.join(root, 'rules')).map((name) => `rules/${name}`).sort());
+});
+
+// Cursor loads a root rules/ folder by itself, unless its manifest has the field:
+// https://cursor.com/docs/reference/plugins
+test('the Devin rules stay out of Cursor', () => {
+  assert.deepEqual(json('.cursor-plugin/plugin.json').rules, []);
 });
 
 test('session-handoff checks a session id before using it in a command', () => {
