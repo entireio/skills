@@ -10,6 +10,7 @@ The replies copy the shapes in Entire's documentation and CLI source.
 import base64
 import json
 import pathlib
+import socketserver
 import ssl
 import sys
 import urllib.parse
@@ -101,7 +102,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.reply(404, {"error": "not found"})
 
 
-server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+class Server(ThreadingHTTPServer):
+    def server_bind(self):
+        # HTTPServer looks up the machine's name here, which can take longer
+        # than the tests wait, for example on a Mac.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = self.server_address
+
+
+server = Server(("127.0.0.1", 0), Handler)
 context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
 context.load_cert_chain(DIR / "server.pem")
 server.socket = context.wrap_socket(server.socket, server_side=True)

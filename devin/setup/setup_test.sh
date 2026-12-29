@@ -233,12 +233,16 @@ test_blueprint_without_administrator_rights() {
   sed "s|/usr/local|$system|g" "$HERE/setup.sh" >"$T/setup.sh"
   steps=$(sed "s|=/usr/local/bin$|=$system/bin|" "$HERE/blueprint.yaml")
   hasnt "$(grep -v '^ *#' <<<"$steps")" /usr/local
-  cp "${CURL_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}" "$T/ca.crt"
+  if [ -n "${CURL_CA_BUNDLE:-}" ]; then
+    # The other user may not be able to read the caller's file.
+    cp "$CURL_CA_BUNDLE" "$T/ca.crt"
+    export CURL_CA_BUNDLE="$T/ca.crt" SSL_CERT_FILE="$T/ca.crt" GIT_SSL_CAINFO="$T/ca.crt"
+  fi
   chmod -R a+rX "$T"
   [ "$(id -u)" -ne 0 ] || chown -R 65534:65534 "$T"
   chmod 555 "$system"
   unset ENTIRE_DEVIN_PREFIX
-  export PATH="$T/stub:$BASE_PATH" CURL_CA_BUNDLE="$T/ca.crt" SSL_CERT_FILE="$T/ca.crt" GIT_SSL_CAINFO="$T/ca.crt" TMPDIR="$T"
+  export PATH="$T/stub:$BASE_PATH" TMPDIR="$T"
   cd "$T"
   run ${as[@]+"${as[@]}"} bash "$T/setup.sh" install; rc 0
   [ -L "$HOME/.local/bin/entire-devin" ] || fail "not installed in ~/.local" "$OUT"
