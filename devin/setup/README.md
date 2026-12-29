@@ -1,8 +1,8 @@
 # Entire setup for Devin
 
-> **Draft.** The script is tested on Linux x86-64 only. Nothing here has run inside Devin yet.
+> **Draft.** The script's tests pass on Linux (x86-64 and ARM64) and macOS (ARM64), on GitHub's machines and with a simulated Devin. Nothing here has run in Devin cloud yet.
 
-`setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It also has downloads for Linux ARM64 and for macOS, but those are untested. It does not support Windows.
+`setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
 | Command | What it does |
 | --- | --- |
@@ -98,7 +98,7 @@ An admin also sets these two. They protect against mistakes:
 
 Taking Entire out of a repository needs the tools, so do that first:
 
-1. In each repository, commit your work. The next steps can delete the record of a session whose work isn't committed.
+1. In each repository, exit Devin and commit your work. The next steps can delete the record of a session whose work isn't committed.
 2. If you installed the capture agent, run `entire agent remove devin` there. If it refuses, some work isn't saved yet. Don't go on. Its message names the sessions and says how to save the work. It doesn't warn about work older than a day, or about an ended session that changed no files, so don't skip step 1.
 3. Run `entire disable --uninstall` there.
 4. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire.

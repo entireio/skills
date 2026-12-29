@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=b5dac28b327d6604e9b5b80a5a9250996bb70532
+CAPTURE_COMMIT=d1ba5b0ba635ff4d73af25ca72d73a08ef10378e
 
 digest() {
   case "$1" in
