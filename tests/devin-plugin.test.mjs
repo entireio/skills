@@ -31,6 +31,14 @@ test('the manifest uses only documented fields and a valid name', () => {
   assert.match(manifest.name, /^[a-z0-9]+([-.][a-z0-9]+)*$/);
 });
 
+test('Devin is told never to approve or merge a trail unasked, and the README promises no lock', () => {
+  const text = (file) => read(file).replace(/\s+/g, ' ');
+  assert.ok(text('rules/entire.md').includes('Never approve or merge a trail, whoever wrote it, unless the user asked for that in this session.'));
+  assert.ok(text('skills/trails/SKILL.md').includes('Don\'t approve it yourself unless the user asks for that.'));
+  assert.ok(text('devin/README.md').includes('Branch rules and gates are not enough to hold it back.'));
+  assert.doesNotMatch(text('devin/README.md'), /To enforce it/);
+});
+
 test('the manifest loads two rules and one hook file, and nothing by convention', () => {
   assert.deepEqual(manifest.rules, ['rules/entire.md', 'rules/commands.md']);
   assert.deepEqual(manifest.hooks, { paths: ['devin/hooks/hooks.json'], exclusive: true });
@@ -98,7 +106,7 @@ test('only the default MCP server starts on, and its address needs no setting', 
 test('the rule is always on, short, and names skills that exist', () => {
   const rule = read(manifest.rules[0]);
   assert.match(rule, /^---\ntrigger: always_on\ndescription: .+\n---\n/);
-  assert.ok(Buffer.byteLength(rule) <= 5300, `the rule is ${Buffer.byteLength(rule)} bytes, and every session pays for it`);
+  assert.ok(Buffer.byteLength(rule) <= 5500, `the rule is ${Buffer.byteLength(rule)} bytes, and every session pays for it`);
   const named = [...rule.matchAll(/`\/entire:([a-z-]+)`/g)].map((match) => match[1]);
   assert.ok(named.length > 0);
   for (const skill of named) assert.ok(existsSync(path.join(root, 'skills', skill, 'SKILL.md')), skill);

@@ -53,8 +53,9 @@ that a repository merges by itself. The rule tells Devin to do these things only
 when you ask.
 
 Neither is a lock, because the `entire` CLI can do the same with the same login.
-To enforce it, limit that account's role, block direct pushes, and require a
-human review that the author can't give.
+Give the `writer` role only to an account that you would trust to change the
+default branch. Branch rules and gates are not enough to hold it back.
+Still block direct pushes and require a review, because they catch mistakes.
 
 ## Session capture
 

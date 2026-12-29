@@ -173,7 +173,8 @@ What you can do about a gate that hasn't passed:
 - **Up to date:** in an Entire-hosted repository run
   `entire trail update-branch <sel>`, then pull. In a GitHub-backed one, merge
   the base branch locally and push.
-- **Approvals:** nothing. Tell the user whose review is missing.
+- **Approvals:** nothing. Tell the user whose review is missing. Don't approve
+  it yourself unless the user asks for that.
 
 Pushing a fix changes the head, so read the gates again afterwards. If a gate is
 `pending`, report it and stop. Only when the user asked you to wait, run

@@ -70,6 +70,9 @@ If that isn't connected, say so and carry on without Entire.
 
 The same limits apply to the tools of the Entire MCP server.
 
+Never approve or merge a trail, whoever wrote it, unless the user asked for that
+in this session.
+
 Trail comments are for people, and Entire refuses an agent's. Don't work around
 that: add a finding with `entire trail finding add` instead, and say so.
 
