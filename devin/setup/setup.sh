@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=342bc509ddd6b08a0d2d531e1f8c84c51f05fbb7
+CAPTURE_COMMIT=c268b47eeb8a50f89aaffa61313ebd560403bef1
 
 digest() {
   case "$1" in
@@ -787,14 +787,17 @@ check_last_capture() {
 # Prints each event that has no Entire hook. Only the exact entry that
 # entire-agent-devin installs counts, because a command that only looks like it
 # captures nothing. Keep this the same as hookCommand in that agent's hooks.go.
+# The second form is the one that earlier versions of the agent installed.
 missing_devin_hooks() {
   jq -er '
     . as $file
     | {SessionStart: "session-start", UserPromptSubmit: "user-prompt-submit", PostToolUse: "post-tool-use", Stop: "stop", SessionEnd: "session-end"}
     | [to_entries[] | . as $want
-        | "sh -c \u0027if command -v entire >/dev/null 2>&1; then entire hooks devin \($want.value) >/dev/null 2>&1 || true; fi\u0027" as $command
+        | "entire hooks devin \($want.value)" as $run
+        | ["{ \($run) || true; } >/dev/null 2>&1", "\($run) >/dev/null 2>&1 || true"] as $forms
+        | [$forms[] | "sh -c \u0027if command -v entire >/dev/null 2>&1; then \(.); fi\u0027"] as $commands
         | select([$file[$want.key][]? | select((.matcher // "") == "") | .hooks[]?
-            | .type == "command" and .command == $command] | any | not)
+            | .type == "command" and (.command | IN($commands[]))] | any | not)
         | .key]
     | join(", ")' "$1"
 }

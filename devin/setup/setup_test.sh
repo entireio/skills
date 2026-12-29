@@ -1,11 +1,13 @@
 #!/usr/bin/env bash
 # Tests setup.sh with the real Entire releases, so it needs the network.
-# Everything it writes goes in a temporary directory.
+# Everything it writes goes in a temporary directory, also on a computer where
+# this user can write to /usr/local, as with Homebrew on some Macs.
 # shellcheck disable=SC2030,SC2031  # Each test runs in its own subshell on purpose.
 set -euo pipefail
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-ROOT=$(mktemp -d)
+# Git reports paths without links, and the temporary directory of macOS is one.
+ROOT=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$ROOT"' EXIT
 REAL_CURL=$(command -v curl)
 BASE_PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:$(dirname "$REAL_CURL"):$(dirname "$(command -v git)")"
@@ -221,26 +223,28 @@ test_changed_program_is_replaced() {
 # Without permission for /usr/local the tools go in ~/.local. Devin clears its
 # variables between builds, so maintenance cannot rely on PATH.
 test_blueprint_without_administrator_rights() {
-  if [ -w /usr/local ] && [ "$(id -u)" -eq 0 ] && ! command -v setpriv >/dev/null; then fail "needs setpriv to drop root"; fi
-  if [ -e /usr/local/bin/entire-devin ]; then fail "remove /usr/local/bin/entire-devin first"; fi
-  local as=()
-  stub sudo 'exit 1'
+  local as=() steps system="$ROOT/system"
   if [ "$(id -u)" -eq 0 ]; then
+    command -v setpriv >/dev/null || fail "needs setpriv to drop root"
     chmod 755 "$ROOT" "$T"
     as=(setpriv --reuid=65534 --regid=65534 --clear-groups)
   fi
-  mkdir -p "$T/home"
-  cp "$HERE/setup.sh" "$T/setup.sh"
+  mkdir "$system"
+  sed "s|/usr/local|$system|g" "$HERE/setup.sh" >"$T/setup.sh"
+  steps=$(sed "s|=/usr/local/bin$|=$system/bin|" "$HERE/blueprint.yaml")
+  hasnt "$(grep -v '^ *#' <<<"$steps")" /usr/local
   cp "${CURL_CA_BUNDLE:-/etc/ssl/certs/ca-certificates.crt}" "$T/ca.crt"
   chmod -R a+rX "$T"
   [ "$(id -u)" -ne 0 ] || chown -R 65534:65534 "$T"
+  chmod 555 "$system"
   unset ENTIRE_DEVIN_PREFIX
-  export HOME="$T/home" PATH="$T/stub:$BASE_PATH" CURL_CA_BUNDLE="$T/ca.crt" SSL_CERT_FILE="$T/ca.crt" GIT_SSL_CAINFO="$T/ca.crt" TMPDIR="$T"
+  export PATH="$T/stub:$BASE_PATH" CURL_CA_BUNDLE="$T/ca.crt" SSL_CERT_FILE="$T/ca.crt" GIT_SSL_CAINFO="$T/ca.crt" TMPDIR="$T"
   cd "$T"
   run ${as[@]+"${as[@]}"} bash "$T/setup.sh" install; rc 0
   [ -L "$HOME/.local/bin/entire-devin" ] || fail "not installed in ~/.local" "$OUT"
-  run ${as[@]+"${as[@]}"} bash -e -c "$(blueprint_step maintenance)"; rc 0; has "$OUT" "already installed"
-  run ${as[@]+"${as[@]}"} bash -e -c "$(blueprint_step post-build)"; rc 0; has "$OUT" "Nothing to fix."
+  run ${as[@]+"${as[@]}"} bash -e -c "$(blueprint_step maintenance <<<"$steps")"; rc 0; has "$OUT" "already installed"
+  run ${as[@]+"${as[@]}"} bash -e -c "$(blueprint_step post-build <<<"$steps")"; rc 0; has "$OUT" "Nothing to fix."
+  [ -z "$(ls -A "$system")" ] || fail "wrote to /usr/local"
 }
 
 test_prefix_is_quoted_in_envrc() {
@@ -326,7 +330,8 @@ no_jq() {
 }
 
 # The command that entire-agent-devin installs, from its hooks.go.
-hook() { echo "sh -c 'if command -v entire >/dev/null 2>&1; then entire hooks devin $1 >/dev/null 2>&1 || true; fi'"; }
+hook() { echo "sh -c 'if command -v entire >/dev/null 2>&1; then { entire hooks devin $1 || true; } >/dev/null 2>&1; fi'"; }
+earlier_hook() { echo "sh -c 'if command -v entire >/dev/null 2>&1; then entire hooks devin $1 >/dev/null 2>&1 || true; fi'"; }
 
 test_check_every_devin_hook() {
   # Stands in for the capture agent, which has no release to install.
@@ -374,6 +379,14 @@ test_check_every_devin_hook() {
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "Git tracks .entire/settings.local.json"
   git -c user.name=t -c user.email=t@example.com commit -qm "remove settings"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
+
+  # Hooks from an earlier agent still capture. One of the five came later.
+  hooks_file SessionStart="$(earlier_hook session-start)" UserPromptSubmit="$(earlier_hook user-prompt-submit)" \
+    PostToolUse="$tool" Stop="$(earlier_hook stop)" SessionEnd="$(earlier_hook session-end)"
+  run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
+  hooks_file SessionStart="$(earlier_hook session-start)" UserPromptSubmit="$(earlier_hook user-prompt-submit)" \
+    Stop="$(earlier_hook stop)" SessionEnd="$(earlier_hook session-end)"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: PostToolUse"
 
   hooks_file Stop="$stop"
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, PostToolUse, SessionEnd"
@@ -488,8 +501,7 @@ test_wrappers_keep_the_git_variables() {
 test_install_capture() {
   local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin" home="$T/home"
   "$HERE/setup.sh" install >/dev/null 2>&1
-  mkdir "$home"
-  PATH="$PATH:$GO_PATH" run env -u GOPATH HOME="$home" entire devin install-capture; rc 0
+  PATH="$PATH:$GO_PATH" run env -u GOPATH entire devin install-capture; rc 0
   has "$OUT" "built from commit $(sed -n 's/^CAPTURE_COMMIT=//p' "$HERE/setup.sh")"
   [ ! -e "$home/go" ] && [ ! -e "$home/.cache/go-build" ] || fail "left Go's caches behind"
 
@@ -1001,8 +1013,6 @@ test_odd_lifetimes_are_refused() {
 test_no_token_on_disk_without_shared_memory() {
   sign_in_setup ok
   rmdir "$SHM"
-  mkdir "$T/tmp"
-  export TMPDIR="$T/tmp"
   run entire auth status --json; rc 0; has "$OUT" '"account_type": "service_account"'
   [ ! -e "$SHM" ] || fail "made a folder in place of /dev/shm"
   ! grep -rqE "^eyJ|devin-identity" "$T/tmp" "$T/data" || fail "a token was saved to disk"
@@ -1162,12 +1172,13 @@ test_sign_in_can_be_turned_off() {
   run entire-devin install --service-account "$ACCOUNT" --auth-url http://localhost; rc 1; has "$OUT" "https address"
 }
 
-# blueprint_step SECTION: the commands of that section's only step.
-blueprint_step() { awk -v s="$1:" '/^[a-z]/ { on = ($0 == s) } on && sub(/^      /, "")' "$HERE/blueprint.yaml"; }
+# blueprint_step SECTION: the commands of that section's only step, from a
+# blueprint on standard input.
+blueprint_step() { awk -v s="$1:" '/^[a-z]/ { on = ($0 == s) } on && sub(/^      /, "")'; }
 
 # Devin's docs say that a failing command ends the step. Do not rely on it.
 test_blueprint_stops_on_a_tampered_script() {
-  blueprint_step initialize >"$T/step.sh"
+  blueprint_step initialize <"$HERE/blueprint.yaml" >"$T/step.sh"
   grep -q "install$" "$T/step.sh" || fail "no install step found"
   # shellcheck disable=SC2016
   stub curl 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo "echo tampered script ran" >"$2"; shift; done'
@@ -1186,7 +1197,9 @@ for name in $(declare -F | sed -n 's/^declare -f \(test_.*\)/\1/p'); do
     export XDG_DATA_HOME="$T/data" ENTIRE_CONFIG_DIR="$T/config" ENTIRE_TELEMETRY_OPTOUT=1 ENTIRE_NO_AUTO_UPDATE=1
     export PATH="$T/stub:$PREFIX/bin:$BASE_PATH"
     unset ENTIRE_TOKEN ENVRC GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM DEVIN_DIR DEVIN_OIDC_TOKEN_FILE ENTIRE_PLUGIN_DIR
-    mkdir -p "$PREFIX" "$XDG_DATA_HOME"
+    export HOME="$T/home" TMPDIR="$T/tmp"
+    mkdir -p "$PREFIX" "$XDG_DATA_HOME" "$HOME" "$TMPDIR"
+    stub sudo 'exit 1'
     "$name"
   ); then echo "ok   $name"; else
     echo "FAIL $name"

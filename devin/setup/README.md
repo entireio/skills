@@ -98,7 +98,7 @@ Taking Entire out of a repository needs the tools, so do that first:
 3. Run `entire disable --uninstall` there.
 4. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire.
 
-Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. If that happened, do this within a day: run `entire enable --agent devin`, commit, and then run `entire session attach <session id> --agent devin`. The session ID is the name of the `.jsonl` file in `.git/entire-devin`.
+Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. It then ends with an error that names the session. If that happened, do this within a day: run `entire enable --agent devin`, commit, and then run `entire session attach <session id> --agent devin`. The session ID is the name of the `.jsonl` file in `.git/entire-devin`.
 
 These steps also delete settings and hooks that your team committed to the repository. If your team still uses Entire, don't commit that deletion.
 
