@@ -73,7 +73,7 @@ It saves prompts, replies, tool output, and Devin's thinking. Entire removes the
 
 The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
 
-`entire devin check` says when the last capture failed. Capture is tested with made-up session events, and in a few real sessions of Devin CLI on Linux with an unreleased Entire CLI. There the checkpoint lacks the model's name. It has not run in Devin cloud or Devin Desktop. To save a cloud session on Entire, Devin's service account needs the `writer` role. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
+`entire devin check` says when the last capture failed. Capture is tested with made-up session events, and in a few real sessions of Devin CLI on Linux with an unreleased Entire CLI. There, a commit made in a session's first tool call has no model name in its checkpoint's details. It has not run in Devin cloud or Devin Desktop. To save a cloud session on Entire, Devin's service account needs the `writer` role. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
 
 ## Before you let Devin push
 

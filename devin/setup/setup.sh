@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=c268b47eeb8a50f89aaffa61313ebd560403bef1
+CAPTURE_COMMIT=dc0d3f58762edffb9250a147fbc826122bd3c385
 
 digest() {
   case "$1" in
@@ -808,23 +808,36 @@ missing_devin_hooks() {
 # Entire's MCP server is optional, so its absence is not reported. A repository can
 # add servers to the list, so no name or address from it is printed.
 check_mcp_server() {
-  local open
+  local servers wait_max=""
   if ! command -v devin >/dev/null || ! command -v jq >/dev/null; then return 0; fi
-  open=$(devin mcp list --json </dev/null 2>/dev/null | jq -er '
-    ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"] as $off
-    | [.[] | select(.enabled) | select((.url // "") | test("^https://([a-z0-9-]+[.])*mcp[.]entire[.]com([:/?#]|$)"; "i"))
-        | $off - (.disabled_tools // [])]
-    | if length == 0 then "none" else (add | unique | join(", ")) end' 2>/dev/null) || {
+  if command -v timeout >/dev/null; then wait_max="timeout 20"; fi
+  # After the host, only a port may follow: "https://mcp.entire.com:x@other/" goes
+  # to "other". Any other address with our host in it, or with an escaped
+  # character in its host, is odd.
+  # shellcheck disable=SC2086
+  servers=$($wait_max devin mcp list --json </dev/null 2>/dev/null | jq -ser '
+    (if length == 0 then error else add end) as $servers
+    | ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"] as $off
+    | "^https://([a-z0-9-]+[.])*mcp[.]entire[.]com(:[0-9]+)?([/?#]|$)" as $ours
+    | [$servers[] | select(.enabled) | .url = (.url // "")]
+    | (if any(.[]; (.url | test($ours; "i") | not) and (.url | test("mcp[.]entire[.]com|^[^/]*//[^/?#]*%"; "i"))) then "odd " else "" end)
+      + ([.[] | select(.url | test($ours; "i")) | $off - (.disabled_tools // [])]
+        | if length == 0 then "none" else "on " + (add | unique | join(", ")) end)' 2>/dev/null) || {
     unknown "Could not read Devin's list of MCP servers. To see it, run: devin mcp list"
     return 0
   }
-  [ "$open" != none ] || return 0
-  # Empty if all five tools are off.
-  if [ -n "$open" ]; then
-    note "Entire's MCP server is on in Devin, with tools that can approve, merge, or change things: $open. To turn them off, add them to disabledTools for that server. To find its file, run: devin mcp list"
-  else
-    ok "Entire's MCP server is on in Devin, without the tools that can approve, merge, or change things"
-  fi
+  case "$servers" in
+    "odd "*)
+      fix "An address in Devin's list of MCP servers looks like Entire's but is not one that this check knows. Do not sign in to it." \
+        "To see it, run: devin mcp list. If you did not add it, remove it from the file that the list names."
+      servers="${servers#odd }"
+      ;;
+  esac
+  case "$servers" in
+    none) return 0 ;;
+    "on ") ok "Entire's MCP server is on in Devin, without the tools that can approve, merge, or change things" ;;
+    *) note "Entire's MCP server is on in Devin, with tools that can approve, merge, or change things: ${servers#on }. To turn them off, add them to disabledTools for that server. To find its file, run: devin mcp list" ;;
+  esac
   unknown "Whether Devin is signed in to that server. If Devin waits for a sign-in, press Esc, then run: devin mcp login <name of the server>"
 }
 

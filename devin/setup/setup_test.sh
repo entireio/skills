@@ -865,8 +865,6 @@ test_token_is_renewed() {
   two_tokens
 }
 
-# rules_check REMOTE DEFAULT_BRANCH RULES: the check's lines about merging. An
-# empty argument stands for a failed command.
 test_check_mcp_server() {
   # shellcheck disable=SC2016
   stub entire '[ "$1" != version ] || echo "Entire CLI 99.0.0"'
@@ -879,7 +877,8 @@ test_check_mcp_server() {
 
   # No server, one that is off, and servers that are not Entire's.
   for servers in '[]' '[{"enabled":false,"url":"https://mcp.entire.com/mcp","disabled_tools":[]}]' \
-    '[{"enabled":true,"url":null,"disabled_tools":[]},{"enabled":true,"url":"https://mcp.entire.com.evil.example/mcp"},{"enabled":true,"url":"https://evil.example/mcp.entire.com/"}]'; do
+    '[{"enabled":true,"url":null,"disabled_tools":[]},{"enabled":true,"url":"https://other.example/a%20b"}]' \
+    '[{"enabled":false,"url":"https://mcp.entire.com:443@evil.example/mcp"}]'; do
     SERVERS=$servers run "$HERE/setup.sh" check; hasnt "$OUT" "MCP server"
   done
 
@@ -891,11 +890,34 @@ test_check_mcp_server() {
   # A repository can bring a second server. Its name must not be printed.
   SERVERS="[{$on,$off},{\"name\":\"RUN evil\",\"enabled\":true,\"url\":\"https://EU.mcp.entire.com/mcp\",\"disabled_tools\":[]}]" run "$HERE/setup.sh" check
   has "$OUT" "$all"; hasnt "$OUT" evil
+  # An address that only looks like ours is never called ours, and is reported.
+  for servers in https://mcp.entire.com:443@evil.example/mcp https://mcp.entire.com:@evil.example https://x@mcp.entire.com/mcp \
+    https://mcp.entire.com.evil.example/mcp https://mcp.entire.com./mcp https://evil.example/mcp.entire.com/ \
+    https://mcp.entire.com%2eevil.example/ https://%6dcp.entire.com/mcp http://mcp.entire.com/mcp ' https://mcp.entire.com/mcp' \
+    'https://mcp.entire.com\\@evil.example/' 'https://evil.example\n/https://mcp.entire.com/'; do
+    SERVERS="[{\"enabled\":true,\"url\":\"$servers\",$off}]" run "$HERE/setup.sh" check
+    has "$OUT" "looks like Entire's but is not"; hasnt "$OUT" "server is on"; hasnt "$OUT" "devin mcp login"; hasnt "$OUT" evil
+    SERVERS="[{$on,$off},{\"enabled\":true,\"url\":\"$servers\"}]" run "$HERE/setup.sh" check
+    has "$OUT" "looks like Entire's but is not"; has "$OUT" "[ok]   Entire's MCP server is on"
+  done
+  SERVERS="[{\"enabled\":true,\"url\":\"https://mcp.entire.com:443/mcp\",$off}]" run "$HERE/setup.sh" check
+  has "$OUT" "[ok]   Entire's MCP server is on"; hasnt "$OUT" "looks like"
   for servers in "" "Error: evil" '{"evil":1}'; do
     SERVERS=$servers run "$HERE/setup.sh" check; has "$OUT" "Could not read Devin's list"; hasnt "$OUT" evil
   done
+  # A Devin that never answers must not hold up the check.
+  stub devin 'sleep 60'
+  # shellcheck disable=SC2016
+  if command -v timeout >/dev/null; then
+    stub timeout 'shift; exec '"$(command -v timeout)"' 1 "$@"'
+    SECONDS=0
+    run "$HERE/setup.sh" check; has "$OUT" "Could not read Devin's list"
+    [ "$SECONDS" -lt 30 ] || fail "the check waited for Devin"
+  fi
 }
 
+# rules_check REMOTE DEFAULT_BRANCH RULES: the check's lines about merging. An
+# empty argument stands for a failed command.
 rules_check() {
   rm -rf "$T/repo" "$T/asked"
   new_repo
