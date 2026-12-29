@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=dc0d3f58762edffb9250a147fbc826122bd3c385
+CAPTURE_COMMIT=3c1a13cd4efc71f5aa06959ad62668782c61efc9
 
 digest() {
   case "$1" in
@@ -1039,7 +1039,7 @@ cmd_uninstall() {
   if [ -n "$records" ] && [ -z "$choice" ]; then
     save="commit your work first."
     if [ -z "$used" ]; then
-      save="do this within a day of your last turn. Run: entire enable --agent devin. Commit your work. Then run: entire session attach <session id> --agent devin. The id is the name of the .jsonl file in that folder. A commit alone is not enough, because Entire is not set up here now."
+      save="do this within a day of your last turn. Run: entire enable --agent devin. Commit your work. Then run: entire session attach <session id> --agent devin. To find the id, run: devin list --format csv, in the folder where you started Devin. A commit alone is not enough, because Entire is not set up here now."
     elif has_capture_agent; then
       save="commit your work first. Then run: entire agent remove devin. It deletes these files. If it refuses, commit first and try again. Its message names the sessions and says how to save the work."
     fi

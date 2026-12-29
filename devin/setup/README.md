@@ -98,12 +98,16 @@ An admin also sets these two. They protect against mistakes:
 
 Taking Entire out of a repository needs the tools, so do that first:
 
-1. In each repository, commit your work.
-2. If you installed the capture agent, run `entire agent remove devin` there. If it refuses, some work isn't saved yet. Don't go on. Its message names the sessions and says how to save the work.
+1. In each repository, commit your work. The next steps can delete the record of a session whose work isn't committed.
+2. If you installed the capture agent, run `entire agent remove devin` there. If it refuses, some work isn't saved yet. Don't go on. Its message names the sessions and says how to save the work. It doesn't warn about work older than a day, or about an ended session that changed no files, so don't skip step 1.
 3. Run `entire disable --uninstall` there.
 4. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire.
 
-Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. It then ends with an error that names the session. If that happened, do this within a day: run `entire enable --agent devin`, commit, and then run `entire session attach <session id> --agent devin`. The session ID is the name of the `.jsonl` file in `.git/entire-devin`.
+Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. If a session of the last day changed files that aren't committed, it ends with an error that names the session. Running it again doesn't save the work. Do this within a day instead:
+
+1. Run `entire enable --agent devin` and commit your work.
+2. Run `entire session attach <session id> --agent devin`. It shows what it will do and asks first. If you haven't pushed your last commit, it adds a line to it, so the commit gets a new hash. If you no longer have the ID, run `devin list --format csv` in the folder where you started Devin. The `id` column has it.
+3. Go on with step 2 of the list above.
 
 These steps also delete settings and hooks that your team committed to the repository. If your team still uses Entire, don't commit that deletion.
 
