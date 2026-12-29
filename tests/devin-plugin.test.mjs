@@ -198,6 +198,15 @@ test('the trails skill leaves the merge to a person', () => {
   ]) assert.ok(flat(skill).includes(text), text);
 });
 
+test('a finding is resolved only after a requested commit and push', () => {
+  const skill = flat(read('skills/address-findings/SKILL.md'));
+  for (const text of [
+    'Do not commit or push unless the user asked you to.',
+    'Fix and check the findings first, without `--resolve`. Then commit, push if asked, and only when that succeeded run the `resolve` command',
+    'If the commit or push fails, leave the findings open and say so.',
+  ]) assert.ok(skill.includes(text), text);
+});
+
 test('every skill has the front matter Devin reads', () => {
   const skills = readdirSync(path.join(root, 'skills')).filter((name) => statSync(path.join(root, 'skills', name)).isDirectory());
   assert.ok(skills.length > 0);
