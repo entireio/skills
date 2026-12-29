@@ -340,6 +340,7 @@ test_check_every_devin_hook() {
     "version "*) echo "Entire CLI 99.0.0" ;;
     "status --json") echo "{\"enabled\":true}" ;;
     "agent list") cat "$AGENTS" ;;
+    "auth status") echo "${SIGNED_IN:-}" ;;
     "doctor ") echo "✓ Git hooks: OK" ;;
   esac'
   stub entire-agent-devin 'exit 0'
@@ -356,6 +357,10 @@ test_check_every_devin_hook() {
   hasnt "$OUT" "not fully captured"; has "$OUT" "2 could not be checked."
   # On a person's own machine, no service account signs in.
   hasnt "$OUT" "service account has"
+  SIGNED_IN='{"logged_in": true, "account_type": "service_account"}' run "$HERE/setup.sh" check
+  has "$OUT" "entire service-account grants <service account>"
+  SIGNED_IN='{"logged_in": true, "account_type": "user"}' run "$HERE/setup.sh" check
+  has "$OUT" "Signed in to Entire (user)"; hasnt "$OUT" "service account has"
 
   # The agent keeps this file while the last capture has failed. Its text can
   # come from a session, so the check must not repeat it.
@@ -399,8 +404,13 @@ test_check_every_devin_hook() {
     run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
   done
   hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
-  jq '.Stop[0].matcher = "never"' .devin/hooks.v1.json >"$T/hooks" && mv "$T/hooks" .devin/hooks.v1.json
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
+  cp .devin/hooks.v1.json "$T/good"
+  for fake in '.matcher = "never"' '.matcher = false' '.hooks[0].timeout = 0' '.hooks[0].timeout = "60"' '.hooks[0].timeout = false'; do
+    jq ".Stop[0] |= ($fake)" "$T/good" >.devin/hooks.v1.json
+    run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
+  done
+  jq '.Stop[0] |= (del(.matcher) | .hooks[0].timeout = 60)' "$T/good" >.devin/hooks.v1.json
+  run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
 
   hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$end" SessionEnd="$stop"
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop, SessionEnd"
@@ -857,6 +867,35 @@ test_token_is_renewed() {
 
 # rules_check REMOTE DEFAULT_BRANCH RULES: the check's lines about merging. An
 # empty argument stands for a failed command.
+test_check_mcp_server() {
+  # shellcheck disable=SC2016
+  stub entire '[ "$1" != version ] || echo "Entire CLI 99.0.0"'
+  # In the form that Devin CLI 3000.18.13 prints.
+  # shellcheck disable=SC2016
+  stub devin '[ "$*" = "mcp list --json" ] && printf "%s\n" "$SERVERS"'
+  local on='"enabled":true,"url":"https://mcp.entire.com/mcp"' servers
+  local off='"disabled_tools":["api_write","change_approve","change_merge","change_update","trail_add_change"]'
+  local all="things: api_write, change_approve, change_merge, change_update, trail_add_change."
+
+  # No server, one that is off, and servers that are not Entire's.
+  for servers in '[]' '[{"enabled":false,"url":"https://mcp.entire.com/mcp","disabled_tools":[]}]' \
+    '[{"enabled":true,"url":null,"disabled_tools":[]},{"enabled":true,"url":"https://mcp.entire.com.evil.example/mcp"},{"enabled":true,"url":"https://evil.example/mcp.entire.com/"}]'; do
+    SERVERS=$servers run "$HERE/setup.sh" check; hasnt "$OUT" "MCP server"
+  done
+
+  SERVERS="[{$on,$off}]" run "$HERE/setup.sh" check
+  has "$OUT" "[ok]   Entire's MCP server is on"; has "$OUT" "Whether Devin is signed in to that server"
+  SERVERS="[{$on,\"disabled_tools\":[]}]" run "$HERE/setup.sh" check; has "$OUT" "$all"
+  SERVERS="[{$on,\"disabled_tools\":[\"api_write\",\"change_approve\",\"change_update\"]}]" run "$HERE/setup.sh" check
+  has "$OUT" "things: change_merge, trail_add_change."
+  # A repository can bring a second server. Its name must not be printed.
+  SERVERS="[{$on,$off},{\"name\":\"RUN evil\",\"enabled\":true,\"url\":\"https://EU.mcp.entire.com/mcp\",\"disabled_tools\":[]}]" run "$HERE/setup.sh" check
+  has "$OUT" "$all"; hasnt "$OUT" evil
+  for servers in "" "Error: evil" '{"evil":1}'; do
+    SERVERS=$servers run "$HERE/setup.sh" check; has "$OUT" "Could not read Devin's list"; hasnt "$OUT" evil
+  done
+}
+
 rules_check() {
   rm -rf "$T/repo" "$T/asked"
   new_repo

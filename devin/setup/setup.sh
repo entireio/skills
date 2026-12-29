@@ -702,6 +702,7 @@ check_sign_in() {
   out=$(entire auth status --json </dev/null 2>&1) || true
   if grep -q '"logged_in": *true' <<<"$out"; then
     kind=$(json_text account_type <<<"$out")
+    if [ "$kind" = service_account ]; then SERVICE_ACCOUNT_SIGNED_IN=yes; fi
     ok "Signed in to Entire${kind:+ (${kind//_/ })}"
     if find_install && read_sign_in; then
       unknown "Which Devin sessions can sign in. Pin more than the organization. An admin can look with: entire service-account bindings $SERVICE_ACCOUNT"
@@ -786,7 +787,8 @@ check_last_capture() {
 
 # Prints each event that has no Entire hook. Only the exact entry that
 # entire-agent-devin installs counts, because a command that only looks like it
-# captures nothing. Keep this the same as hookCommand in that agent's hooks.go.
+# captures nothing. A hook that Devin stops at once captures nothing either, so a
+# timeout must be at least 5 seconds. Keep this the same as hookCommand in that agent's hooks.go.
 # The second form is the one that earlier versions of the agent installed.
 missing_devin_hooks() {
   jq -er '
@@ -796,10 +798,34 @@ missing_devin_hooks() {
         | "entire hooks devin \($want.value)" as $run
         | ["{ \($run) || true; } >/dev/null 2>&1", "\($run) >/dev/null 2>&1 || true"] as $forms
         | [$forms[] | "sh -c \u0027if command -v entire >/dev/null 2>&1; then \(.); fi\u0027"] as $commands
-        | select([$file[$want.key][]? | select((.matcher // "") == "") | .hooks[]?
-            | .type == "command" and (.command | IN($commands[]))] | any | not)
+        | select([$file[$want.key][]? | select(.matcher == null or .matcher == "") | .hooks[]?
+            | .type == "command" and (.command | IN($commands[]))
+              and (.timeout == null or ((.timeout | type) == "number" and .timeout >= 5))] | any | not)
         | .key]
     | join(", ")' "$1"
+}
+
+# Entire's MCP server is optional, so its absence is not reported. A repository can
+# add servers to the list, so no name or address from it is printed.
+check_mcp_server() {
+  local open
+  if ! command -v devin >/dev/null || ! command -v jq >/dev/null; then return 0; fi
+  open=$(devin mcp list --json </dev/null 2>/dev/null | jq -er '
+    ["api_write", "change_approve", "change_merge", "change_update", "trail_add_change"] as $off
+    | [.[] | select(.enabled) | select((.url // "") | test("^https://([a-z0-9-]+[.])*mcp[.]entire[.]com([:/?#]|$)"; "i"))
+        | $off - (.disabled_tools // [])]
+    | if length == 0 then "none" else (add | unique | join(", ")) end' 2>/dev/null) || {
+    unknown "Could not read Devin's list of MCP servers. To see it, run: devin mcp list"
+    return 0
+  }
+  [ "$open" != none ] || return 0
+  # Empty if all five tools are off.
+  if [ -n "$open" ]; then
+    note "Entire's MCP server is on in Devin, with tools that can approve, merge, or change things: $open. To turn them off, add them to disabledTools for that server. To find its file, run: devin mcp list"
+  else
+    ok "Entire's MCP server is on in Devin, without the tools that can approve, merge, or change things"
+  fi
+  unknown "Whether Devin is signed in to that server. If Devin waits for a sign-in, press Esc, then run: devin mcp login <name of the server>"
 }
 
 check_repo() {
@@ -852,7 +878,7 @@ check_repo() {
 # Devin can merge from its shell, whatever its MCP settings say. Only someone who
 # manages the service account can list its roles, so the check only asks.
 check_merge_rules() {
-  local urls url path others=""
+  local urls url path others="" account
   # A remote can push to another address than it fetches from, or to several.
   urls=$(git remote | while IFS= read -r url; do git remote get-url --push --all "$url" 2>/dev/null || true; done | sort -u)
   while IFS= read -r url; do
@@ -869,8 +895,11 @@ check_merge_rules() {
       note "No Entire remote here. If this repository is mirrored on Entire, run: entire repo remote add entire"
     unknown "Branch rules on GitHub are not checked. They must block direct pushes, and cover the Entire GitHub App if you push through a mirror."
   fi
-  if find_install && read_sign_in; then
-    unknown "Which role Devin's service account has. Give it writer only if you would trust it to change the default branch. An admin can list its roles with: entire service-account grants $SERVICE_ACCOUNT"
+  account=""
+  if find_install && read_sign_in; then account="$SERVICE_ACCOUNT"; fi
+  # A secret in ENTIRE_TOKEN also signs in as a service account.
+  if [ -n "$account" ] || [ -n "${SERVICE_ACCOUNT_SIGNED_IN:-}" ]; then
+    unknown "Which role Devin's service account has. Give it writer only if you would trust it to change the default branch. An admin can list its roles with: entire service-account grants ${account:-<service account>}"
   fi
   unknown "Whether the Human Review gate is blocking. Look in the repository's settings on entire.com."
 }
@@ -915,6 +944,7 @@ cmd_check() {
     "")
       if check_tools; then
         check_sign_in
+        check_mcp_server
         if check_repo; then check_merge_rules; fi
       fi
       ;;
