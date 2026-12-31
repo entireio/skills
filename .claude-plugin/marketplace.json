@@ -5,9 +5,12 @@
   "owner": {
     "name": "Entire Inc"
   },
+  "renames": {
+    "entire": "entire-skills"
+  },
   "plugins": [
     {
-      "name": "entire",
+      "name": "entire-skills",
       "description": "Cross-agent skills and commands powered by Entire",
       "version": "0.8.0",
       "source": "./",
