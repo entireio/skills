@@ -1,15 +1,44 @@
 {
   "name": "entire",
   "version": "0.8.0",
-  "description": "Search past agent sessions, explain why code exists, and work with trails and reviews on Entire",
+  "displayName": "Entire",
+  "description": "Record Devin sessions with your commits, search why code was written, and review changes on Entire",
+  "shortDescription": "Session history, search and code review",
+  "setup": {
+    "notice": "Entire needs its CLI on the machine where Devin works, and an Entire account. Nothing is recorded until you turn it on in a repository.",
+    "steps": [
+      "Install Entire CLI 0.14.1 or later, as https://docs.entire.com/installation describes",
+      "Run /entire:login in Devin to log in",
+      "To record sessions, install the Devin capture agent, then run entire enable --agent devin in the repository"
+    ]
+  },
   "author": {
     "name": "Entire Inc"
   },
   "homepage": "https://github.com/entireio/skills",
   "repository": "https://github.com/entireio/skills",
   "license": "MIT",
-  "keywords": ["entire", "skills", "handoff", "what-happened", "agent-workflows", "plugins"],
-  "skills": "skills",
-  "rules": ["rules/entire.md", "rules/commands.md"],
-  "hooks": { "paths": ["devin/hooks/hooks.json"], "exclusive": true }
+  "logo": "assets/devin-logo.png",
+  "keywords": [
+    "entire",
+    "skills",
+    "handoff",
+    "what-happened",
+    "agent-workflows",
+    "plugins"
+  ],
+  "skills": [
+    "skills",
+    "devin/skills"
+  ],
+  "rules": [
+    "rules/entire.md",
+    "rules/commands.md"
+  ],
+  "hooks": {
+    "paths": [
+      "devin/hooks/hooks.json"
+    ],
+    "exclusive": true
+  }
 }

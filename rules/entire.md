@@ -11,21 +11,21 @@ and reviews.
 ## When to use it
 
 In a repository with a `.entire/` folder, or when the user mentions Entire, look
-there before you guess why code exists.
+there before guessing why code exists.
 
 | When | Use |
 | --- | --- |
-| Researching a topic, or before changing code you don't know | `/entire:search`, or `/entire:using-entire` for a broader look |
-| Asking why code is as it is | `/entire:explain` for a symbol or file, `/entire:what-happened` for exact lines |
+| Researching, or before changing code you don't know | `/entire:search`, or `/entire:using-entire` for a broader look |
+| Why code is as it is | `/entire:explain` for a symbol or file, `/entire:what-happened` for exact lines |
 | Continuing someone else's session | `/entire:session-handoff` |
 | Reviewing a branch | `/entire:review` |
 | Creating, updating or checking a trail | `/entire:trails` |
-| Fixing findings on a trail | `/entire:address-findings` |
+| Fixing trail findings | `/entire:address-findings` |
 | Starting a task, or asking what was decided | `entire brain brief '<task>' --json`, `entire brain recall '<question>' --json` |
 | Finding code, callers, or what a change affects | `entire graph query`, `entire graph neighbors`, `entire graph impact` |
 | Anything else | `entire agent-help`, then `entire agent-help <command>` |
 
-Read flags from `entire agent-help` or `--help`, not from memory. Brain and
+Read flags from `entire agent-help` or `--help`, not memory. Brain and
 Graph are plugins: use them only if `entire plugin list` shows them.
 
 In every command, put text in single quotes and write a `'` in it as `'\''`.
@@ -61,7 +61,8 @@ Entire.
   or unlinking a trail, turning on auto-merge, dismissing a finding, deleting
   anything, `entire review` and `entire trail rerun-review` (both cost money),
   `entire checkpoint push`, and changing a repository or mirror with `entire repo`.
-- **Never. Give the user the command instead:** `entire login`, `entire logout`,
+- **Never. Give the user the command instead:** `entire login`
+  (except `/entire:login`), `entire logout`,
   `entire auth`, `entire enable`, `entire disable`, `entire configure`,
   `entire agent`, `entire plugin` (except `entire plugin list`), `entire clean`,
   `entire checkpoint delete`, `entire repo delete`, `entire brain setup`,

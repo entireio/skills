@@ -1,12 +1,13 @@
 # Entire for Devin (preview)
 
-The Devin plugin adds four things:
+The Devin plugin adds five things:
 
 - the skills in [`skills/`](../skills), as `/entire:search`, `/entire:explain` and so on
 - two rules: [`rules/entire.md`](../rules/entire.md) is always on, and says when to
   use Entire and which actions need your go-ahead.
   [`rules/commands.md`](../rules/commands.md) lists which command answers which
   question, and Devin loads it when it is relevant
+- `/entire:login` and `/entire:stream`, for Devin only, in [`skills/`](skills)
 - capture of Devin sessions, once you turn it on
 - reminders from Entire Brain, if you use it
 
@@ -38,6 +39,23 @@ to a full commit in your organization's manifest:
 ```json
 { "requiredPlugins": [{ "source": "github", "repo": "entireio/skills", "sha": "<40-character commit>" }] }
 ```
+
+## Log in
+
+Run `/entire:login` in Devin. It shows a link and a code, and you approve in your
+browser. Devin never starts a login by itself. On a machine without a keyring it
+asks before it keeps the login in a file. For cloud sessions, use a service
+account instead, as [`setup/`](setup) describes.
+
+## Live streaming
+
+Run `/entire:stream` in Devin CLI to show the session live on Entire. Streaming
+can't attach to a running session, so the skill gives you one command that
+reopens it with streaming on. What was said before isn't sent. Anyone with write
+access to the repository on Entire can watch.
+
+This needs an Entire stream plugin that knows Devin, which has no release yet.
+Until then the skill says so. Devin Desktop and cloud sessions can't be streamed.
 
 ## Entire's MCP server
 
@@ -157,7 +175,7 @@ have run with it, using an unreleased Entire CLI and capture agent.
 
 | Part | State |
 | --- | --- |
-| Installing from a local folder | Checked: Devin lists the 13 skills, both rules and the hooks. The always-on rule is in the session's context |
+| Installing from a local folder | Checked: Devin listed the 13 shared skills, both rules and the hooks. The always-on rule is in the session's context |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing from GitHub, and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |

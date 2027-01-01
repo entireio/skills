@@ -17,6 +17,9 @@ const MANIFEST_FIELDS = [
   'name', 'version', 'description', 'author', 'homepage', 'repository', 'license', 'keywords', 'logo',
   'platforms', 'skills', 'rules', 'mcpServers', 'hooks', 'requiredPlugins', 'optionalPlugins', 'forbiddenPlugins',
 ];
+// Devin's marketplace also reads these, and its listing has to match this manifest:
+// https://github.com/CognitionAI/devin-marketplace/blob/main/.agents/skills/adding-a-plugin/SKILL.md
+const LISTING_FIELDS = ['displayName', 'shortDescription', 'setup'];
 // Fields listed on https://docs.devin.ai/product-guides/plugin-mcp-setups
 const SERVER_FIELDS = [
   'url', 'transport', 'headers', 'oauthClientId', 'oauthScopes', 'oauthResource', 'tokenScope',
@@ -27,8 +30,49 @@ const SERVER_FIELDS = [
 const RISKY_TOOLS = ['api_write', 'change_approve', 'change_merge', 'change_update', 'trail_add_change'];
 
 test('the manifest uses only documented fields and a valid name', () => {
-  assert.deepEqual(Object.keys(manifest).filter((key) => !MANIFEST_FIELDS.includes(key)), []);
+  assert.deepEqual(Object.keys(manifest).filter((key) => ![...MANIFEST_FIELDS, ...LISTING_FIELDS].includes(key)), []);
   assert.match(manifest.name, /^[a-z0-9]+([-.][a-z0-9]+)*$/);
+});
+
+// The limits that the marketplace's scripts/validate.py and README set.
+test('the listing text fits the marketplace', () => {
+  assert.ok(manifest.description.length >= 60 && manifest.description.length <= 130, `${manifest.description.length} characters`);
+  assert.ok(!manifest.description.endsWith('.'));
+  assert.ok(manifest.shortDescription.length <= 40, `${manifest.shortDescription.length} characters`);
+  assert.deepEqual(Object.keys(manifest.setup), ['notice', 'steps']);
+  assert.ok(existsSync(path.join(root, manifest.logo)));
+});
+
+// Only folders in the manifest are loaded, and a name in both would hide one skill.
+const skillFile = (name) => manifest.skills.map((dir) => path.join(root, dir, name, 'SKILL.md')).find((file) => existsSync(file));
+
+test('login and stream exist for Devin only, and only the user can start them', () => {
+  const shared = readdirSync(path.join(root, 'skills'));
+  for (const name of readdirSync(path.join(root, 'devin/skills'))) {
+    assert.ok(!shared.includes(name), name);
+    assert.match(read(`devin/skills/${name}/SKILL.md`), /^---\n(.+\n)*triggers: \[user\]\n---\n/, name);
+  }
+  assert.ok(limit('Never').includes('`entire login` (except `/entire:login`)'));
+});
+
+test('login runs in the background, never prints a token and never logs out', () => {
+  const skill = flat(read('devin/skills/login/SKILL.md'));
+  for (const text of [
+    'nohup entire login --device >"$log" 2>&1 </dev/null &',
+    'Stop there and wait for their answer.',
+    'Never print a token, and never run `entire auth token`.',
+    'give them the command to run',
+  ]) assert.ok(skill.includes(text), text);
+});
+
+test('stream gives the command to the user and says who can watch', () => {
+  const skill = flat(read('devin/skills/stream/SKILL.md'));
+  for (const text of [
+    'You prepare that command. Don\'t run it',
+    'Never run or suggest `entire stream attach`.',
+    'People with write access to the repository on Entire can watch it live.',
+    'Use the `id` only if it is made of letters, digits, `-` and `_`.',
+  ]) assert.ok(skill.includes(text), text);
 });
 
 test('Devin is told never to approve or merge a trail unasked, and the README promises no lock', () => {
@@ -63,7 +107,7 @@ test('session-handoff checks a session id before using it in a command', () => {
 });
 
 test('every path in the manifest exists inside the plugin', () => {
-  for (const entry of [manifest.skills, ...manifest.rules, ...manifest.hooks.paths]) {
+  for (const entry of [...manifest.skills, ...manifest.rules, ...manifest.hooks.paths]) {
     assert.ok(!path.isAbsolute(entry) && !entry.split('/').includes('..'), `${entry} leaves the plugin`);
     assert.ok(existsSync(path.join(root, entry)), `${entry} does not exist`);
   }
@@ -107,7 +151,7 @@ test('the rule is always on, short, and names skills that exist', () => {
   assert.ok(Buffer.byteLength(rule) <= 5500, `the rule is ${Buffer.byteLength(rule)} bytes, and every session pays for it`);
   const named = [...rule.matchAll(/`\/entire:([a-z-]+)`/g)].map((match) => match[1]);
   assert.ok(named.length > 0);
-  for (const skill of named) assert.ok(existsSync(path.join(root, 'skills', skill, 'SKILL.md')), skill);
+  for (const skill of named) assert.ok(skillFile(skill), skill);
 });
 
 const flat = (text) => text.replace(/\s+/g, ' ');
@@ -174,7 +218,7 @@ test('the table of commands loads only when it is relevant, and names skills tha
   assert.match(rule, /^---\ntrigger: model_decision\ndescription: .+\n---\n/);
   assert.ok(rule.includes('Give `entire api` only a path. A method, field or body can change data.'));
   for (const [, skill] of rule.matchAll(/`\/entire:([a-z-]+)`/g)) {
-    assert.ok(existsSync(path.join(root, 'skills', skill, 'SKILL.md')), skill);
+    assert.ok(skillFile(skill), skill);
   }
 });
 
@@ -208,10 +252,11 @@ test('a finding is resolved only after a requested commit and push', () => {
 });
 
 test('every skill has the front matter Devin reads', () => {
-  const skills = readdirSync(path.join(root, 'skills')).filter((name) => statSync(path.join(root, 'skills', name)).isDirectory());
+  const skills = manifest.skills.flatMap((dir) => readdirSync(path.join(root, dir)))
+    .filter((name) => skillFile(name) && statSync(path.dirname(skillFile(name))).isDirectory());
   assert.ok(skills.length > 0);
   for (const skill of skills) {
-    const front = read(`skills/${skill}/SKILL.md`).match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
+    const front = readFileSync(skillFile(skill), 'utf8').match(/^---\n([\s\S]*?)\n---\n/)?.[1] ?? '';
     assert.match(front, new RegExp(`^name: ${skill}$`, 'm'), skill);
     assert.match(front, /^description: *\S/m, skill);
   }

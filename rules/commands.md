@@ -20,7 +20,7 @@ description: Which Entire command answers a question about recent activity, toke
 - `entire agent-help` has no entry for `blame` or `tokens`. Run
   `entire blame --help` and `entire tokens --help` for their flags.
 - `recap` and `activity` need a login, as do `session intents` and `api`.
-  If one says so, ask the user to run `entire login`.
+  If one says so, ask the user to run `/entire:login`.
 - `blame` says which session last touched a line. It doesn't say whether a
   person or an agent wrote it, so don't claim that it does.
 - For a full explanation of a line or a symbol, use `/entire:what-happened` or

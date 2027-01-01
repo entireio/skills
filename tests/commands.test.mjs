@@ -15,6 +15,8 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Official plugins that may be missing here. Only their bare name is allowed, since
 // nothing checks their subcommands and flags.
 const PLUGINS_NOT_CHECKED = ['investigate', 'run', 'stream'];
+// The stream plugin knows these once its Devin support is released. Remove them then.
+const NOT_RELEASED = ['stream devin -- --resume VALUE', 'stream list', 'stream attach'];
 
 const cache = new Map();
 function help(command) {
@@ -66,7 +68,7 @@ function commandsIn(markdown) {
 }
 
 async function problem(text) {
-  if (PLUGINS_NOT_CHECKED.includes(text)) return null;
+  if ([...PLUGINS_NOT_CHECKED, ...NOT_RELEASED].includes(text)) return null;
   const words = text.split(/\s+/);
   const command = [];
   for (const word of words) {
@@ -170,7 +172,7 @@ test('commands put every placeholder for text, a name or an id in single quotes'
     + "git diff '<base>..HEAD'\nentire trail show <sel>\n```\nRun `git log -- <file>`.\n"),
   ['entire trail finding reply 4 -m "<answer>"', 'git diff <base>..HEAD', 'git log -- <file>']);
   // Not devin/setup: a person types those commands, with their own repository's name.
-  for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('rules')]) {
+  for (const file of ['README.md', 'devin/README.md', ...markdownFiles('skills'), ...markdownFiles('devin/skills'), ...markdownFiles('rules')]) {
     assert.deepEqual(unquotedPlaceholders(readFileSync(path.join(root, file), 'utf8')), [], file);
   }
 });
