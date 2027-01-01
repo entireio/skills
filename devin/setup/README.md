@@ -1,6 +1,6 @@
 # Entire setup for Devin
 
-> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `18069da` and CLI 0.14.1. For Cloud capture on CLI 0.14.1, set the clone directory as described below. Without it, this version misses events delivered above the repository.
+> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `092a564` and CLI 0.14.1. For Cloud capture on CLI 0.14.1, set the clone directory as described below. Without it, this version misses events delivered above the repository.
 
 `setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
