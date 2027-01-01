@@ -330,14 +330,23 @@ Copilot auto-discovers skills from `.copilot/skills/`.
 <details>
 <summary>Devin (preview)</summary>
 
-From the root of a checkout containing `.devin-plugin/plugin.json`:
+When the default branch contains `.devin-plugin/plugin.json`, install from GitHub
+for your Devin account. Skip installation if `devin plugins list` already shows
+Entire.
 
 ```bash
 devin auth login
+devin plugins install entireio/skills
+```
+
+For a local preview, choose this command instead. Run it in the checkout or
+extracted plugin directory containing `.devin-plugin/plugin.json`.
+
+```bash
 devin plugins install --local .
 ```
 
-This adds the shared skills, Devin commands, rules and hooks on this machine.
+Both options add the shared skills, Devin commands, rules and hooks.
 See [Entire for Devin](devin/README.md) for cloud setup, capture and tested versions.
 
 </details>

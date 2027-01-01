@@ -35,16 +35,21 @@ run it.
    On Windows, point the user to https://docs.entire.com/installation instead.
 
 3. If `entire-agent-devin` is missing, explain that it records Devin sessions and
-   has no release yet. The build needs Go 1.26 or a Go installation that can
-   download that toolchain. If the installed plugin contains
-   `devin/recorder/go.mod`, offer its bundled source and show the following
-   command for approval. Use only the verified plugin folder from step 2.
+   has no release yet. The recorder needs Go 1.26 or later. Go 1.21 or later
+   can download that toolchain when automatic toolchain selection is enabled.
+   Verify the plugin folder as in step 2 even if the CLI was already installed.
+
+   The preview ZIP bundles recorder source. If the verified installation contains
+   `devin/recorder/go.mod` and `devin/recorder/cmd/entire-agent-devin`, offer
+   the following command for approval.
 
    ```bash
    bash '<plugin folder>/devin/setup/setup.sh' install-capture --source '<plugin folder>/devin/recorder'
    ```
 
-   Otherwise the script downloads one fixed commit. Offer this command instead:
+   Git installations omit the bundled recorder. For those installations, offer
+   this command to download the pinned commit from `entireio/external-agents`.
+   If the commit is unavailable, report that and stop. Never substitute a branch.
 
    ```bash
    bash '<plugin folder>/devin/setup/setup.sh' install-capture

@@ -55,13 +55,6 @@ response only**. Omit it on error / early-exit responses.
    run a command. Write each `'` in the text as `'\''` (`''` in PowerShell).
 6. Never put secrets or private code in a title, intent, finding or reply.
 
-## Execution Environment
-
-Authenticated `entire trail` commands need network and OS keyring access. In a
-Codex sandbox that blocks either one, request `sandbox_permissions: "require_escalated"`
-on the first attempt for each authorized command, explaining the access it needs.
-If the user declines, stop. Keep local inspection and `entire version` in the sandbox.
-
 ## Process
 
 ### 1. Verify the CLI
@@ -70,8 +63,10 @@ Run `entire version`. If the command is not found, stop and tell the user:
 "The Entire CLI is required but not installed. Install it from
 https://docs.entire.com/installation and try again."
 
-If the keyring or network is inaccessible, report that access problem. Ask the
-user to run `entire login` only when the CLI confirms they are logged out.
+Authenticated `entire trail` commands need network access and may read the saved
+login from the OS keyring. "Keychain is not accessible" and "network is not
+allowed" can indicate a sandbox restriction. Report the access problem. Ask
+the user to run `entire login` only when the CLI confirms they are logged out.
 
 ### 2. Find the trail
 

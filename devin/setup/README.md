@@ -12,7 +12,7 @@
 | `entire devin check --tools` | Checks only the tools, for a snapshot build that has no sign-in or repository. |
 | `entire devin uninstall` | Removes what `install` and `install-capture` added, and lists what stays. |
 
-For Devin cloud, copy [`blueprint.yaml`](blueprint.yaml) into your organization blueprint. By default it installs and checks the tools only. [Sign-in](#sign-devin-sessions-in) and [capture](#record-devin-sessions) each require an extra step.
+For Devin Cloud, [`blueprint.yaml`](blueprint.yaml) is a preview template. Its installer URL points to a review commit that could become unavailable after a squash or branch deletion. Check the [pins](#change-a-version) before copying it into your organization blueprint. By default it installs and checks the tools only. [Sign-in](#sign-devin-sessions-in) and [capture](#record-devin-sessions) each require an extra step.
 
 ## Sign Devin sessions in
 
@@ -53,10 +53,18 @@ entire repo remote add entire
 
 ## Record Devin sessions
 
-`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs the CLI installed by `setup.sh`, Go 1.21 or later, and access to github.com, proxy.golang.org, storage.googleapis.com, and sum.golang.org.
+`entire-agent-devin` has no release yet. Both build paths need the CLI installed by `setup.sh` and a Go 1.26 or later toolchain. Go 1.21 or later can download that toolchain automatically. The pinned download enables this with `GOTOOLCHAIN=auto`. Local builds use your Go settings. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org.
+
+**Git checkout or GitHub plugin.** The skills repository omits the recorder source. This command fetches the exact `CAPTURE_COMMIT` from `entireio/external-agents` on github.com. If that revision is unavailable, use a trusted source copy as described below. Do not substitute the latest branch.
 
 ```bash
 entire devin install-capture
+```
+
+**Standalone preview ZIP.** The separately assembled `Entire-Devin-Plugin.zip` includes the recorder. From its extracted root, use the bundled module with a writable installation prefix you own.
+
+```sh
+entire-devin install-capture --source "$PWD/devin/recorder"
 ```
 
 Then, in each repository, run `entire enable --agent devin` once and commit `.devin/hooks.v1.json` and `.entire/`. Every other clone needs the same command too, because Git doesn't track the setting that turns capture on. There it changes no committed file.
@@ -89,13 +97,37 @@ clone per session. The selector applies to hooks started above a clone.
 
 Unscoped Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065) and [capture changes](https://entire.com/gh/entireio/external-agents/-/trails/3719/changes/15). After updating both pins, verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
 
-## Install from a trusted development kit
+## Install from local builds
 
-In a terminal in the extracted kit directory, choose an empty prefix you own.
-The two commands install the kit's CLI, Git helper and recorder. Graph and Brain
-are optional and skipped in this mode. Rebuild first with `./build.sh` if the
-included binaries do not match your machine. The local build requires Go and
-downloads uncached dependencies.
+These options execute local code. Use trusted inputs and choose an empty
+installation prefix you own. `--local-bin` takes an absolute directory with
+executable `entire` and `git-remote-entire` reporting the same version. It
+skips Graph and Brain. `--source` takes an absolute Go module directory
+containing `go.mod` and `cmd/entire-agent-devin`.
+
+**From Git checkouts.** Put trusted checkouts of `entireio/skills`,
+`entireio/cli` and `entireio/external-agents` in sibling directories named
+`skills`, `cli` and `external-agents`. Use a CLI revision supporting Devin
+and the recorder revision in `CAPTURE_COMMIT`. From their parent directory,
+with a Go toolchain that satisfies both modules, run
+
+```sh
+export ENTIRE_DEVIN_PREFIX="$PWD/installed"
+mkdir -p bin
+(cd cli && GOWORK=off go build -o ../bin/entire ./cmd/entire &&
+  GOWORK=off go build -o ../bin/git-remote-entire ./cmd/git-remote-entire)
+bash skills/devin/setup/setup.sh install --local-bin "$PWD/bin"
+export PATH="$ENTIRE_DEVIN_PREFIX/bin:$PATH"
+entire-devin install-capture --source "$PWD/external-agents/agents/entire-agent-devin"
+entire devin check --tools
+```
+
+**From the separate development kit.** Use these commands only if you have
+`Entire-for-Devin.zip`. Start in the extracted directory containing `START.md`,
+`plugin/`, `bin/`, `src/` and `build.sh`. The kit bundles CLI source in
+`src/cli` and the recorder in `src/agents/entire-agent-devin`. Run `./build.sh`
+with Go 1.27.5 or automatic toolchain download to rebuild for your machine.
+The skills checkout and standalone plugin ZIP omit this kit layout.
 
 ```sh
 export ENTIRE_DEVIN_PREFIX="$PWD/installed"
@@ -155,4 +187,5 @@ To leave Entire's hooks and settings in your repositories, add `--leave-reposito
 
 1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`. For the capture agent, update `CAPTURE_COMMIT`.
 2. Run `./setup_test.sh`. It downloads the real releases and needs Go.
-3. Commit, then put that commit and the script's new SHA-256 in `blueprint.yaml`.
+3. Before distributing the blueprint, pin a full commit on `main` containing the exact reviewed `setup.sh` and its SHA-256 in `blueprint.yaml`. Confirm the raw URL works and the recorder pin is also reachable. Keep both checks even if the review commits were squashed.
+4. Run `bash setup_test.sh test_blueprint_pins_this_script test_blueprint_stops_on_a_tampered_script` from this directory with the pinned commit available locally. Then verify a fresh Cloud build.
