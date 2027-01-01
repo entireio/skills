@@ -1,0 +1,69 @@
+# DRAFT, UNPROVEN. Written from Devin's documentation and not yet run in Devin.
+# https://docs.devin.ai/onboard-devin/environment/blueprint-reference
+#
+# Paste this into your organization blueprint: Settings > Environment >
+# Blueprints. It holds no secrets. Do not add any: Devin saves what a build
+# writes to disk in the snapshot that every session starts from.
+#
+# If a network policy applies, allow install.entire.com, github.com, and
+# *.githubusercontent.com. The capture step also needs proxy.golang.org,
+# storage.googleapis.com, and sum.golang.org.
+#
+# The tools go in /usr/local, or in ~/.local if the build cannot write there.
+# Before release, pin a commit on the main branch.
+
+# To sign Devin sessions in to Entire, bind a service account first (README.md,
+# "Sign Devin sessions in"). Then remove the "# " from the name and uses lines, and
+# add --service-account and the account's ID after "install" in the next step.
+
+initialize:
+  # v0.1.9 is commit e4dc809d813cb026844fb8c45a132e3a3f4aadc4.
+  # - name: Install Devin's sign-in tool
+  #   uses: github.com/CognitionAI/actions/setup-devin-oidc@v0.1.9
+  - name: Install the Entire CLI, Graph, and Brain
+    run: |
+      set -euo pipefail
+      commit=95eaff151f483c2d8376a3a56f78117daddd3f69
+      sha256=6d73256dc6aa0b55c1986c4d70dadc5ad2db0e708b893db8235efae5ca3cdc0c
+      script=$(mktemp)
+      curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
+      echo "$sha256  $script" | sha256sum -c -
+      bash "$script" install
+      rm -f "$script"
+  # To record Devin sessions in Entire, remove the "# " from these lines and
+  # read "Record Devin sessions" in README.md. It saves prompts and tool output.
+  # v5.6.0 is commit 40f1582b2485089dde7abd97c1529aa768e1baff.
+  # - name: Install Go
+  #   uses: github.com/actions/setup-go@v5.6.0
+  #   with:
+  #     go-version: "1.26"
+  # - name: Install the Devin capture agent
+  #   run: |
+  #     bin=/usr/local/bin
+  #     [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+  #     "$bin/entire-devin" install-capture
+
+# Devin clears the build's environment variables before each build, and some
+# builds skip initialize. Running install again sets them and repairs anything
+# missing. It downloads nothing when the tools are already in place.
+maintenance:
+  - name: Keep Entire ready
+    run: |
+      bin=/usr/local/bin
+      [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+      "$bin/entire-devin" install
+
+# A step that fails here fails the whole build, so this one only reports.
+post-build:
+  - name: Check the Entire tools
+    run: |
+      bin=/usr/local/bin
+      [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
+      PATH="$bin:$PATH" "$bin/entire-devin" check --tools || echo "Entire needs attention. The build continues."
+
+knowledge:
+  - name: entire-setup
+    contents: |
+      Entire is installed in this environment. If an `entire` command fails, run
+      `entire devin check` and show the person what it prints. Do not run the
+      fixes it suggests unless the person asks you to.

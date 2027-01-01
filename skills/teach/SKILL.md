@@ -57,14 +57,16 @@ Do not print `Entire Teach:` until at least one search has succeeded.
 4. Find canonical checkpoints:
 
 ```bash
-entire search "<topic>" --json --limit 25 --date month
+entire search '<topic>' --json --limit 25 --date month
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 If the Entire Brain plugin is installed (`entire brain version` exits 0), also run, in parallel:
 
 ```bash
 entire brain overview --json
-entire brain recall "<topic>" --json
+entire brain recall '<topic>' --json
 ```
 
 `overview` summarizes the project's structure and recent decisions, which helps frame "How <topic> works". `recall` returns durable memories (`facts[]` with `id`, `kind`, `text`) such as decisions, invariants, and conventions; use them in "Patterns to remember". Skip either if it fails. Search and transcripts stay the primary source; Brain fills gaps.
@@ -80,13 +82,13 @@ Pick 3-5 anchor checkpoints. **Prefer diversity** over near-duplicates: spread a
 6. For each anchor in parallel:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 If `--full` fails for an anchor, fall back to:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 If a fallback also fails, drop that anchor and use the next-best candidate from the search results.

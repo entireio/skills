@@ -82,8 +82,11 @@ If the user gave a path and a snippet:
   matching to find candidate locations:
 
 ```bash
-grep -n -F -- "<distinctive snippet line>" "<path>"
+grep -n -F -- '<distinctive snippet line>' '<path>'
 ```
+
+  Keep the single quotes: inside double quotes the shell would run backticks and
+  `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 - Read the small candidate windows around each hit, not the whole file unless the file is
   already small or the search produces too many candidates to inspect efficiently.
@@ -106,7 +109,7 @@ name, or approximate range.
 Run:
 
 ```bash
-git blame --porcelain -L <start>,<end> -- "<path>"
+git blame --porcelain -L <start>,<end> -- '<path>'
 ```
 
 If the command fails because the file is untracked, mark the whole target range as an untracked
@@ -132,7 +135,7 @@ commit SHA to all target ranges blamed to that commit. Do not run `entire checkp
 for multiple ranges that share the same commit.
 
 If the resolved target spans more than 5 unique real commits, stop before running `entire
-explain`. Report the matched ranges and ask the user to narrow the range or confirm the deeper
+checkpoint explain`. Report the matched ranges and ask the user to narrow the range or confirm the deeper
 lookup. Do not use the `Entire What Happened:` header for this confirmation response.
 
 Keep the exact snippets from the target-resolution read so the final answer can show users
@@ -144,7 +147,7 @@ that range was not already captured.
 For each unique commit SHA in that map, run exactly once:
 
 ```bash
-entire checkpoint explain --commit <commit-sha> --no-pager
+entire checkpoint explain --commit '<commit-sha>' --no-pager
 ```
 
 When there are multiple unique commits, run those independent commit lookups in parallel when
@@ -167,7 +170,7 @@ checkpoint, expand that checkpoint once and map the result back to every relevan
 For each unique checkpoint ID that needs more detail, run:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 Do not run raw transcript expansion automatically. If `--full` fails or is insufficient,
@@ -175,7 +178,7 @@ mark the affected ranges for current-code fallback analysis unless the user expl
 for raw transcript detail. Only when explicitly requested, run:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 Use the collected output to answer:
@@ -199,7 +202,7 @@ the issue, such as authentication or missing remote configuration.
 If the checkpoint loads but `--full` fails, say that checkpoint metadata was available but
 full transcript expansion failed. If raw transcript detail was not explicitly requested, say
 it was not expanded automatically. Answer checkpoint-backed facts from the `entire
-explain --commit` output, and use current-code fallback analysis for anything that output
+checkpoint explain --commit` output, and use current-code fallback analysis for anything that output
 cannot support.
 
 Map each unique commit explanation back to every target range blamed to that commit.

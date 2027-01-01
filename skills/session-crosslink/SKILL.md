@@ -52,6 +52,7 @@ With `--json`, a missing session prints nothing on stdout and exits non-zero. Ou
 
 - **Claude Code:** transcripts live at `~/.claude/projects/<encoded-cwd>/<session-id>.jsonl`. Encoded cwd is the launch directory with `/` → `-`. The most recent `.jsonl` file directly in the project directory matching the agent's launch cwd is this session; skip subfolders such as `<session-id>/subagents/`, which hold subagent transcripts. Read the basename minus `.jsonl` as `session_id`. Set `agent` to `claude-code`.
 - **Codex:** check `$CODEX_HOME/sessions/` or `~/.codex/sessions/`. Set `agent` to `codex`.
+- **Devin CLI:** run `devin list --format json` in the launch directory. If it lists several sessions, ask the user which one is this session. Set `agent` to `devin`.
 - **Other runtimes:** ask the user for the session id.
 
 Record `agent` as the CLI's name for the agent, so Steps 3 and 5 can pass `--agent <name>` to attach. The JSON `agent` field and the stderr line both give a display name, so convert it (`Claude Code` → `claude-code`, `Codex` → `codex`; `entire agent list` shows the names). attach rejects a display name such as `--agent "Claude Code"`.
@@ -83,8 +84,10 @@ If the candidate set is empty, ask the user which repos to crosslink.
 `entire session attach` previews itself. Run it **without** `--force` in each candidate repo:
 
 ```bash
-cd "<repo>" && GIT_TERMINAL_PROMPT=0 entire session attach <session-id> --agent <agent>
+cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach '<session-id>' --agent <agent>
 ```
+
+Keep the single quotes around the path, here and below: inside double quotes the shell would run backticks and `$(...)` in it. Write each `'` in the path as `'\''` (`''` in PowerShell).
 
 In PowerShell, set the variable in the same command: `$env:GIT_TERMINAL_PROMPT = '0'; entire session attach …`. With prompts off, attach prints what it would do, adds `Nothing was changed. This needs the user's go-ahead…`, and exits 1 without touching the repo. To check whether the commit is pushed, the preview fetches the repo's remotes.
 
@@ -155,7 +158,7 @@ Then ask: "Attach session `<id>` to the would_* rows? `already_linked` and error
 For each row the user confirmed where `action` starts with `would_`:
 
 ```bash
-cd "<repo>" && GIT_TERMINAL_PROMPT=0 entire session attach <session-id> --agent <agent> --force
+cd '<repo>' && GIT_TERMINAL_PROMPT=0 entire session attach '<session-id>' --agent <agent> --force
 ```
 
 Skip `already_linked` and `error:` rows.
@@ -163,7 +166,7 @@ Skip `already_linked` and `error:` rows.
 Then rerun the Step 3 preview command in each attached repo. It should exit 0 with `is already in checkpoint <checkpoint>`, which gives the checkpoint ID for the summary. For an `on next git push` row, that checkpoint stays on the machine until the user pushes. For a `would_add_trailer` row, also confirm that the rewritten HEAD carries the trailer:
 
 ```bash
-cd "<repo>" && git log -1 --format='%(trailers:key=Entire-Checkpoint,valueonly)'
+cd '<repo>' && git log -1 --format='%(trailers:key=Entire-Checkpoint,valueonly)'
 ```
 
 If the rerun previews `would_push_existing` instead, attach wrote the checkpoint but couldn't push it; a `--force` that exits 1 with `was written locally but did not reach <remote>` ends this way. Report it, and push with `--force` again only if the user agrees. Report any other result as attach printed it.

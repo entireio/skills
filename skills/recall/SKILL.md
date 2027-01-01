@@ -57,19 +57,21 @@ Do not print `Entire Recall:` until at least one search has succeeded.
 4. Run searches in parallel:
 
 ```bash
-entire search "<original task phrasing>" --json --limit 15 --date month
-entire search "<alternate phrasing>" --json --limit 15 --date month
+entire search '<original task phrasing>' --json --limit 15 --date month
+entire search '<alternate phrasing>' --json --limit 15 --date month
 ```
+
+Keep the single quotes: inside double quotes the shell would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Results are scoped to the current repository by default. If the task plausibly happened in another repo — infrastructure or deploy repos, another service in the stack, a fleet-wide change, or phrasing that names systems this repo does not contain — add `--all-repos` to both searches up front instead of waiting for zero hits.
 
 If the Entire Brain plugin is installed (`entire brain version` exits 0), run this in parallel with the searches:
 
 ```bash
-entire brain recall "<original task phrasing>" --json
+entire brain recall '<original task phrasing>' --json
 ```
 
-It returns durable memories under `facts[]`, each with an `id`, a `kind` (decision, invariant, gotcha, preference, convention), `text`, and `provenance` (commit and session). Decisions and rejected approaches feed "What worked"; invariants and gotchas feed "Gotchas". If `blind_spot` says matching memories exist on other branches, re-run once with `--branch <branch>`. If the command fails or returns no facts, continue with search alone.
+It returns durable memories under `facts[]`, each with an `id`, a `kind` (decision, invariant, gotcha, preference, convention), `text`, and `provenance` (commit and session). Decisions and rejected approaches feed "What worked"; invariants and gotchas feed "Gotchas". If `blind_spot` says matching memories exist on other branches, re-run once with `--branch '<branch>'`. If the command fails or returns no facts, continue with search alone.
 
 5. Deduplicate hits by checkpoint ID. Score by:
 
@@ -81,13 +83,13 @@ Take the top 1-3 hits.
 6. For each top hit, in parallel:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --full --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --full --no-pager
 ```
 
 If `--full` fails for a checkpoint, fall back to:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --raw-transcript --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --raw-transcript --no-pager
 ```
 
 For a hit from another repo (the hit's `repo` field differs from the current repo), add `--repo gh/<owner>/<repo>` (GitHub) or `--repo et/<project>/<repo>` (Entire-native) to both explain commands. The hit's `repo` field has no forge prefix, so add it; a bare `owner/name` is rejected. Explain needs the full checkpoint ID and a checkpoint that has been pushed. If explain still finds nothing, build the playbook from the search hit's fields instead of retrying.

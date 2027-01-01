@@ -72,6 +72,7 @@ When this skill activates, determine which sub-skill best fits the user's need:
 | Hand off to another agent | "hand off this session" / "continue in another agent" / "pick up the codex session" | `session-handoff` (summarizes; continues only when the current user asks) |
 | Convert session to skill | "turn this into a skill" / "make a skill from this session" | `session-to-skill` |
 | Link session to other repos | "link session to other repos" / "attach session to the foo repo" | `session-crosslink` |
+| Create, update or check a trail | "open a trail for this" / "link this branch to trail 12" / "is this ready to merge" / "what's blocking this trail" | `trails` |
 | Fix trail review findings | "address the findings on this trail" / "fix the review comments on trail 42" | `address-findings` |
 | Code structure in this repo | "where is X defined" / "who calls X" / "what breaks if I change X" | Entire Graph, if installed (see Optional Plugins) |
 | Task briefing or project memory | "brief me before I start X" / "what did we decide about X" / "remember that X" | Entire Brain, if installed (see Optional Plugins) |
@@ -87,31 +88,31 @@ module" or "explore how auth works" — use this flow:
 
 1. **Identify key files** in the target area (entry points, main types, core
    functions). With Entire Graph installed, start with
-   `entire graph query --repo . --head --format agent --query "<area>"`.
+   `entire graph query --repo . --head --format agent --query '<area>'`.
 
 2. **Check for checkpoint coverage** on each key file:
 
 ```bash
-git log --format='%H %s' -5 -- <file>
+git log --format='%H %s' -5 -- '<file>'
 ```
 
 Look for `Entire-Checkpoint:` trailers in the commit bodies:
 
 ```bash
-git log --format='%H %b' -5 -- <file> | grep -B1 'Entire-Checkpoint:'
+git log --format='%H %b' -5 -- '<file>' | grep -B1 'Entire-Checkpoint:'
 ```
 
 3. **Read intent for covered commits** — extract the checkpoint ID from the
    trailer, then use JSON output for non-interactive consumption:
 
 ```bash
-entire checkpoint explain --checkpoint <checkpoint-id> --json --no-pager
+entire checkpoint explain --checkpoint '<checkpoint-id>' --json --no-pager
 ```
 
 If you only have a commit hash (not a checkpoint ID), use:
 
 ```bash
-entire checkpoint explain --commit <sha> --no-pager
+entire checkpoint explain --commit '<sha>' --no-pager
 ```
 
 4. **Synthesize**: combine the recorded intent (from checkpoints) with the
@@ -122,6 +123,9 @@ entire checkpoint explain --commit <sha> --no-pager
    - Observations inferred from code alone (label as "inferred from code")
 
 ## Optional Plugins: Entire Graph and Entire Brain
+
+Keep the single quotes in the commands below: inside double quotes the shell
+would run backticks and `$(...)` found in the text. Write each `'` in the text as `'\''` (`''` in PowerShell).
 
 Two official Entire CLI plugins add context the core commands do not. Check
 which are installed once per task:
@@ -138,11 +142,11 @@ plugin yourself; if one is missing and would help, tell the user it exists.
 repository. Use it to find code and code relationships instead of grep:
 
 ```bash
-entire graph query --repo . --profile full --head --format agent --max-context-bytes 4096 --query "<task>"
-entire graph def --repo . --head --max-context-bytes 4096 <Name>
-entire graph neighbors --repo . --head --format agent --max-context-bytes 4096 --symbol <Name> --direction in
-entire graph impact --repo . --head --max-context-bytes 4096 --symbol <Name>
-entire graph diff --base <ref> --head HEAD --json
+entire graph query --repo . --profile full --head --format agent --max-context-bytes 4096 --query '<task>'
+entire graph def --repo . --head --max-context-bytes 4096 '<Name>'
+entire graph neighbors --repo . --head --format agent --max-context-bytes 4096 --symbol '<Name>' --direction in
+entire graph impact --repo . --head --max-context-bytes 4096 --symbol '<Name>'
+entire graph diff --base '<ref>' --head HEAD --json
 ```
 
 `query` finds code for a description, `def` shows what a symbol is,
@@ -156,16 +160,18 @@ that nothing calls a symbol.
 sessions, docs, and history. Use it for task context and recorded decisions:
 
 ```bash
-entire brain brief "<task>" --json
-entire brain recall "<question>" --json
-entire brain entities history <Name> --json
-entire brain remember "<memory>" --json
+entire brain brief '<task>' --json
+entire brain recall '<question>' --json
+entire brain entities history '<Name>' --json
+entire brain remember '<memory>' --path <category.subcategory.type> --json
 ```
 
 `brief` gathers context for a task, `recall` returns durable memories
 (decisions, rejected approaches, invariants, gotchas), and `entities history`
 maps a symbol to the checkpoints and sessions that changed it. Run `remember`
-only when the user asks you to record something.
+only when the user asks you to record something, and always with `--path` (for
+example `preferences.coding.style`): without it, Brain starts another coding
+agent to pick one.
 
 For the full operating guides, run `entire graph agent-guide` and
 `entire brain agent-guide`. Checkpoint transcripts remain the source of

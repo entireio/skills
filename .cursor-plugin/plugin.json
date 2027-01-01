@@ -10,5 +10,6 @@
   "repository": "https://github.com/entireio/skills",
   "license": "MIT",
   "keywords": ["entire", "session-handoff", "what-happened", "handoff", "agent-workflows", "skills"],
-  "skills": "./skills/"
+  "skills": "./skills/",
+  "rules": []
 }

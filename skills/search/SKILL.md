@@ -54,7 +54,7 @@ followed by a blank line, then the content.
 - You are about to read code to understand a feature, bug, or decision and no one has checked the recorded history yet
 - The user wants to find code across repositories they have access to, e.g. "where is X implemented?", "find usages of Y in our other repos" — use code search (`--code`)
 
-Do not use this for the current active session; use `session-handoff` for that. Use grep or ripgrep instead of code search only when the user wants matches in the files of the current working copy and is not asking about history, intent, or other repos. If the Entire Graph plugin is installed (`entire graph version` exits 0), locate definitions, callers, or the code for a task in the current working copy with `entire graph query --repo . --head --format agent --query "<task>"` instead of grep; `--code` stays the tool for other repositories.
+Do not use this for the current active session; use `session-handoff` for that. Use grep or ripgrep instead of code search only when the user wants matches in the files of the current working copy and is not asking about history, intent, or other repos. If the Entire Graph plugin is installed (`entire graph version` exits 0), locate definitions, callers, or the code for a task in the current working copy with `entire graph query --repo . --head --format agent --query '<task>'` instead of grep; `--code` stays the tool for other repositories.
 
 ## Process
 
@@ -83,12 +83,12 @@ entire search '<query>' --json --compact --limit 5 --repo 'owner/name' --branch 
 3. To drill into a hit, pass its `id` (checkpoint ID or commit SHA, auto-detected) to:
 
 ```bash
-entire checkpoint explain <id> --no-pager
+entire checkpoint explain '<id>' --no-pager
 ```
 
 - Add `--full` to pull the checkpoint's entire session transcript; if `--full` fails, fall back to `--raw-transcript`
 - For a checkpoint or commit hit from another repo, add `--repo gh/<owner>/<repo>` for a GitHub repo or `--repo et/<project>/<repo>` for an Entire-native repo. The hit's `repo` field has no forge prefix, so add it; a bare `owner/name` is rejected with "forge prefix is required". Pass the hit's full `id` (a checkpoint ID or full commit SHA, never a prefix); the checkpoint must have been pushed. If the flag is unknown (versions before 0.10.0) or explain finds nothing, do not retry — answer from the compact fields instead
-- For a session hit on the current branch, bridge with `entire checkpoint explain --session <id>`, which lists that session's checkpoints; explain one of those
+- For a session hit on the current branch, bridge with `entire checkpoint explain --session '<id>'`, which lists that session's checkpoints; explain one of those
 - repo and pr hits (and sessions or commits from other repos or branches) cannot be explained — summarize them from the compact fields alone
 
 ## Code Search
