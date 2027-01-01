@@ -268,7 +268,17 @@ missing before falling back or stopping.
 
 ```bash
 /plugin marketplace add entireio/skills
-/plugin install entire
+/plugin install entire-skills@entire-skills
+```
+
+Skills are namespaced by plugin name, for example `/entire-skills:explain`.
+
+The plugin was previously named `entire`. Existing installs move over when the
+marketplace updates. To switch right away, run these and start a new session:
+
+```bash
+/plugin marketplace update entire-skills
+/plugin install entire-skills@entire-skills
 ```
 
 </details>
