@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=d1ba5b0ba635ff4d73af25ca72d73a08ef10378e
+CAPTURE_COMMIT=749ac2c9c305575028b499fce5c05917b84adeb9
 
 digest() {
   case "$1" in
@@ -596,9 +596,9 @@ cmd_install_capture() {
   fi
   as_owner ln -sfn "$LIB/bin/entire-agent-devin" "$PREFIX/bin/entire-agent-devin"
   cat <<'EOF'
-It saves prompts, replies, tool output, and Devin's thinking. Entire removes the
-secrets that it recognizes, but it can miss some. In a Devin cloud session it is
-untested, and it expects to save less.
+It saves prompts, replies, tool output and, when available locally, Devin's
+thinking. Entire removes secrets it recognizes, but it can miss some.
+Cloud capture needs an Entire CLI that routes hooks from the workspace root.
 Done. Next, run this in each repository: entire enable --agent devin
 EOF
 }
@@ -842,7 +842,7 @@ check_mcp_server() {
 }
 
 check_repo() {
-  local out status=0
+  local out root hooks name file
   if ! git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
     note "Not in a Git repository, so the repository checks were skipped. Run this again inside one."
     return 1
@@ -872,20 +872,23 @@ check_repo() {
   esac
   check_capture
 
-  # entire doctor exits 0 for some problems, such as missing Git hooks, so any
-  # line that does not mean healthy counts. Its report can quote the repository,
-  # even as a line that looks like a heading, so none of it is printed here.
-  out=$(entire doctor </dev/null 2>&1) || status=$?
-  # A failed sign-in adds a first line of our own. check_sign_in reports that.
-  out=$(sed '1{/^entire-devin: not signed in to Entire\. /d;}' <<<"$out")
-  if [ "$status" -ne 0 ] || grep -Evq '^✓|^[[:space:]]*$|^No stuck sessions found\.$' <<<"$out"; then
-    if grep -qxF 'Git hooks: NOT INSTALLED' <<<"$out"; then
-      fix "Entire's Git hooks are not installed. Commits are not linked to sessions." "Run: entire enable"
+  # CLI 0.14.1's doctor can rewrite agent settings even without --force.
+  # Inspect the active Git hooks directly so this check stays read-only.
+  root=$(git rev-parse --show-toplevel)
+  hooks=$(git -C "$root" rev-parse --git-path hooks)
+  case "$hooks" in /*) ;; *) hooks="$root/$hooks" ;; esac
+  for name in prepare-commit-msg commit-msg post-commit post-rewrite pre-push; do
+    file="$hooks/$name"
+    if [ -L "$hooks" ] || [ -L "$file" ]; then
+      unknown "Git hooks use a symbolic link. Review the hook paths before relying on capture."
+      return 0
     fi
-    fix "entire doctor has something to report." "To read it, run: entire doctor. To apply its repairs: entire doctor --force"
-  else
-    ok "entire doctor found no problems"
-  fi
+    if [ ! -f "$file" ] || [ ! -x "$file" ] || ! grep -qF '# Entire CLI hooks' "$file"; then
+      fix "Entire's Git hooks are not installed or incomplete ($name)." "Run: entire enable"
+      return 0
+    fi
+  done
+  ok "Entire's Git hooks are installed"
 }
 
 # Devin can merge from its shell, whatever its MCP settings say. Only someone who
