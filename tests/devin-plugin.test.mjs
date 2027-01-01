@@ -49,7 +49,7 @@ const skillFile = (name) => manifest.skills.map((dir) => path.join(root, dir, na
 test('the CLI commands exist for Devin only, and only the user can start them', () => {
   const shared = readdirSync(path.join(root, 'skills'));
   const names = readdirSync(path.join(root, 'devin/skills'));
-  assert.deepEqual(names.sort(), ['enable', 'entire-cli', 'help', 'login', 'logout', 'setup', 'status', 'stream']);
+  assert.deepEqual(names.sort(), ['enable', 'entire-cli', 'help', 'login', 'logout', 'setup', 'status']);
   for (const name of names) {
     assert.ok(!shared.includes(name), name);
     assert.ok(read('devin/README.md').includes(`\`/entire:${name}`), name);
@@ -73,7 +73,7 @@ test('login runs in the background, never prints a token and never logs out', ()
 test('the commands carry permissions for what matters most', () => {
   for (const [name, kind, command] of [
     ['logout', 'ask', 'entire logout'], ['logout', 'deny', 'entire logout --everywhere'],
-    ['stream', 'deny', 'entire stream attach'], ['enable', 'deny', 'entire enable --global'],
+    ['enable', 'deny', 'entire enable --global'],
     ['login', 'deny', 'entire auth token'], ['setup', 'ask', 'bash'],
   ]) {
     const front = read(`devin/skills/${name}/SKILL.md`).split('\n---\n')[0];
@@ -132,8 +132,16 @@ test('setup keeps the CLI and both recorder builds in one user-writable prefix a
   ]);
 });
 
-test('stream gives the command to the user and says who can watch', () => {
-  const skill = flat(read('devin/skills/stream/SKILL.md'));
+test('the released plugin does not offer streaming until Devin is supported', () => {
+  assert.equal(skillFile('stream'), undefined);
+  for (const file of ['devin/README.md', 'devin/skills/help/SKILL.md', 'devin/skills/entire-cli/SKILL.md']) {
+    assert.doesNotMatch(read(file), /\/entire:stream/);
+  }
+});
+
+test('the pending stream skill preserves the audience and permission checks', () => {
+  const skill = flat(read('devin/preview/stream.md'));
+  assert.match(skill, /Exec\(entire stream attach\)/);
   for (const text of [
     'You prepare that command. Don\'t run it',
     'Never run or suggest `entire stream attach`.',

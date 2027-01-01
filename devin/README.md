@@ -56,7 +56,6 @@ to a full commit in your organization's manifest:
 | `/entire:login` | Logs in with a code that you approve in your browser |
 | `/entire:logout` | Logs out on all your machines, after you confirm |
 | `/entire:enable` | Records Devin sessions in this repository |
-| `/entire:stream` | Shows a Devin CLI session live on Entire |
 | `/entire:help` | Lists these and the CLI's own commands |
 | `/entire:entire-cli <request>` | Anything else Entire can do, in your own words |
 
@@ -72,13 +71,9 @@ account instead, as [`setup/`](setup) describes.
 
 ## Live streaming
 
-Run `/entire:stream` in Devin CLI to show the session live on Entire. Streaming
-can't attach to a running session, so the skill gives you one command that
-reopens it with streaming on. What was said before isn't sent. Anyone with write
-access to the repository on Entire can watch.
-
-This needs an Entire stream plugin that knows Devin, which has no release yet.
-Until then the skill says so. Devin Desktop and cloud sessions can't be streamed.
+This version leaves out streaming. The released stream plugin does not yet
+support Devin. See [Trail 3819](https://entire.com/gh/entireio/-/trails/3819)
+for that work. Recording a checkpoint works independently.
 
 ## Entire's MCP server
 
@@ -230,23 +225,22 @@ Replacing the message with `--amend -m` can drop the original
 ## What has been checked
 
 Devin CLI 3000.18.13 has run real sessions on Linux and macOS. Capture checks
-used development builds of the Entire CLI and recorder. The setup script pins
-older versions. A clean install using the final release versions still needs
-end-to-end verification.
+used development builds of the Entire CLI and recorder. The setup script installs CLI 0.14.1 and pins a review build of the recorder.
+Recheck the released binaries and default-branch installation before rollout.
 
 | Part | State |
 | --- | --- |
-| Installing from a local folder | Devin CLI loaded all 21 skills, two rules and seven hooks. The personal ZIP installation also showed all three counts in Devin Cloud. |
+| Installing from a local folder | This build includes 13 shared skills and seven Devin commands, two rules and seven hooks. The earlier 21-skill preview included the pending stream command. |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing from GitHub | Check that the default branch contains the Devin manifest before testing a fresh installation. |
-| Devin commands | On macOS, interactive `/entire:status` and `devin -p '/entire:status'` both reported the correct account and recording status in Devin CLI 3000.18.13. Earlier checks exercised setup, help, the login prompt and the logout confirmation. |
+| Devin commands | The interactive Mac CLI loaded the status command. A fresh conversation used `/entire:explain` with a file and line to recover the reason for a test from a previous conversation. |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
 | Plugin paths for Brain and scoped Cloud capture | Hook tests cover `PLUGIN_ROOT` and the `CLAUDE_PLUGIN_ROOT` fallback. A live Brain session used `CLAUDE_PLUGIN_ROOT`. |
 | Session capture | A live Mac CLI session and its resume made two commits. Both checkpoints were pushed to a private Entire repository and read back from a fresh clone. Each contained its own prompt once. |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
-| Devin Cloud | A fresh Linux session used the personal plugin with one enabled clone and no repository-level Devin hooks. With Entire CLI `4024382` and recorder `7de3021`, Devin committed the 61-minute test. All four tests passed in a fresh clone. The hosted checkpoint contained the prompt once. Only hook data was available, so Entire marked the transcript incomplete as expected. |
+| Devin Cloud | The personal upload ran above one enabled Linux clone without repository-level Devin hooks. A private hosted checkpoint contained the prompt once. A follow-up run with CLI `f2da2313` and recorder `092a564` kept identical prompt bytes before and after a message-only amend. Cloud supplied hook events only, so Entire marked the transcript incomplete. |
 | Missing first prompt in Cloud | Simulated events and real Git commits verified capture when Devin omitted the prompt event. |
-| Devin Desktop | Sign-in failed with `command 'devin.login' not found`. Capture, resume and checkpoint inspection remain unverified on Desktop. |
+| Devin Desktop | On macOS, opening the trusted demo folder and choosing **Devin: Log in** in the editor worked. The personal plugin handled status and two local commits without repository-level Devin hooks. Reopening the saved conversation kept the session ID. Each checkpoint had its own prompt in Intent. A keyring warning left sign-in persistence unverified. |
