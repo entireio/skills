@@ -46,13 +46,16 @@ test('the listing text fits the marketplace', () => {
 // Only folders in the manifest are loaded, and a name in both would hide one skill.
 const skillFile = (name) => manifest.skills.map((dir) => path.join(root, dir, name, 'SKILL.md')).find((file) => existsSync(file));
 
-test('login and stream exist for Devin only, and only the user can start them', () => {
+test('the CLI commands exist for Devin only, and only the user can start them', () => {
   const shared = readdirSync(path.join(root, 'skills'));
-  for (const name of readdirSync(path.join(root, 'devin/skills'))) {
+  const names = readdirSync(path.join(root, 'devin/skills'));
+  assert.deepEqual(names.sort(), ['enable', 'entire-cli', 'help', 'login', 'logout', 'setup', 'status', 'stream']);
+  for (const name of names) {
     assert.ok(!shared.includes(name), name);
-    assert.match(read(`devin/skills/${name}/SKILL.md`), /^---\n(.+\n)*triggers: \[user\]\n---\n/, name);
+    assert.ok(read('devin/README.md').includes(`\`/entire:${name}`), name);
+    if (name !== 'entire-cli') assert.match(read(`devin/skills/${name}/SKILL.md`), /^---\n(.+\n)*triggers: \[user\]\n---\n/, name);
   }
-  assert.ok(limit('Never').includes('`entire login` (except `/entire:login`)'));
+  assert.ok(limit('Never').startsWith('**Never, unless the user ran the `/entire:` command for it. Give them that command instead:** '));
 });
 
 test('login runs in the background, never prints a token and never logs out', () => {
@@ -63,6 +66,37 @@ test('login runs in the background, never prints a token and never logs out', ()
     'Never print a token, and never run `entire auth token`.',
     'give them the command to run',
   ]) assert.ok(skill.includes(text), text);
+});
+
+test('the commands carry permissions for what matters most', () => {
+  for (const [name, kind, command] of [
+    ['logout', 'ask', 'entire logout'], ['logout', 'deny', 'entire logout --everywhere'],
+    ['stream', 'deny', 'entire stream attach'], ['enable', 'deny', 'entire enable --global'],
+    ['login', 'deny', 'entire auth token'], ['setup', 'ask', 'bash'],
+  ]) {
+    const front = read(`devin/skills/${name}/SKILL.md`).split('\n---\n')[0];
+    const list = front.match(new RegExp(`\n  ${kind}:\n((?:    - .+\n?)+)`))?.[1] ?? '';
+    assert.ok(list.split('\n').includes(`    - Exec(${command})`), `${name} ${kind} ${command}`);
+  }
+  // Nothing that changes something may run without the usual prompt.
+  for (const name of readdirSync(path.join(root, 'devin/skills'))) {
+    const allow = read(`devin/skills/${name}/SKILL.md`).split('\n---\n')[0].match(/\n  allow:\n((?:    - .+\n?)+)/)?.[1] ?? '';
+    assert.doesNotMatch(allow, /login|logout|enable|install|attach|stream devin|bash|Exec\(entire\)|Exec\(entire stream\)/, name);
+  }
+});
+
+test('logout asks first, and enable and setup stay in their limits', () => {
+  const skill = (name) => flat(read(`devin/skills/${name}/SKILL.md`));
+  for (const [name, text] of [
+    ['logout', 'Running `/entire:logout` is not that answer. If nobody can answer, don\'t log out.'],
+    ['enable', 'Never run `entire enable --global`.'],
+    ['enable', 'If the repository is public, or you can\'t tell, ask whether to go on, and wait for the answer.'],
+    ['setup', 'Still show each command and what it installs, and wait for a yes before you run it.'],
+    ['setup', 'Never run an `entire` that comes from the repository you are working in.'],
+    ['status', 'Change nothing.'],
+    ['entire-cli', 'Never work around a refusal.'],
+  ]) assert.ok(skill(name).includes(text), `${name}: ${text}`);
+  assert.ok(existsSync(path.join(root, 'devin/setup/setup.sh')));
 });
 
 test('stream gives the command to the user and says who can watch', () => {
@@ -116,7 +150,8 @@ test('every path in the manifest exists inside the plugin', () => {
 test('the version and name match the other agents', () => {
   for (const file of ['.claude-plugin/plugin.json', '.codex-plugin/plugin.json', '.cursor-plugin/plugin.json', 'gemini-extension.json']) {
     assert.equal(json(file).version, manifest.version, file);
-    assert.equal(json(file).name, manifest.name, file);
+    // In Claude Code, `entire` is the CLI plugin in entireio/cli. In Devin, this plugin is both.
+    assert.equal(json(file).name, file.startsWith('.claude') ? 'entire-skills' : manifest.name, file);
   }
   assert.equal(json('package.json').version, manifest.version);
 });

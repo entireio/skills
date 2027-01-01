@@ -23,7 +23,7 @@ there before guessing why code exists.
 | Fixing trail findings | `/entire:address-findings` |
 | Starting a task, or asking what was decided | `entire brain brief '<task>' --json`, `entire brain recall '<question>' --json` |
 | Finding code, callers, or what a change affects | `entire graph query`, `entire graph neighbors`, `entire graph impact` |
-| Anything else | `entire agent-help`, then `entire agent-help <command>` |
+| Anything else | `/entire:entire-cli` |
 
 Read flags from `entire agent-help` or `--help`, not memory. Brain and
 Graph are plugins: use them only if `entire plugin list` shows them.
@@ -61,8 +61,8 @@ Entire.
   or unlinking a trail, turning on auto-merge, dismissing a finding, deleting
   anything, `entire review` and `entire trail rerun-review` (both cost money),
   `entire checkpoint push`, and changing a repository or mirror with `entire repo`.
-- **Never. Give the user the command instead:** `entire login`
-  (except `/entire:login`), `entire logout`,
+- **Never, unless the user ran the `/entire:` command for it. Give them that
+  command instead:** `entire login`, `entire logout`,
   `entire auth`, `entire enable`, `entire disable`, `entire configure`,
   `entire agent`, `entire plugin` (except `entire plugin list`), `entire clean`,
   `entire checkpoint delete`, `entire repo delete`, `entire brain setup`,

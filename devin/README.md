@@ -7,7 +7,7 @@ The Devin plugin adds five things:
   use Entire and which actions need your go-ahead.
   [`rules/commands.md`](../rules/commands.md) lists which command answers which
   question, and Devin loads it when it is relevant
-- `/entire:login` and `/entire:stream`, for Devin only, in [`skills/`](skills)
+- commands for the Entire CLI, for Devin only, in [`skills/`](skills)
 - capture of Devin sessions, once you turn it on
 - reminders from Entire Brain, if you use it
 
@@ -39,6 +39,22 @@ to a full commit in your organization's manifest:
 ```json
 { "requiredPlugins": [{ "source": "github", "repo": "entireio/skills", "sha": "<40-character commit>" }] }
 ```
+
+## Commands
+
+| Command | What it does |
+| --- | --- |
+| `/entire:status` | Shows whether this clone records Devin, and the login |
+| `/entire:setup` | Installs the Entire CLI and the Devin recorder, after you agree |
+| `/entire:login` | Logs in with a code that you approve in your browser |
+| `/entire:logout` | Logs out on all your machines, after you confirm |
+| `/entire:enable` | Records Devin sessions in this repository |
+| `/entire:stream` | Shows a Devin CLI session live on Entire |
+| `/entire:help` | Lists these and the CLI's own commands |
+| `/entire:entire-cli <request>` | Anything else Entire can do, in your own words |
+
+Only you can start the first seven. Devin can use the last one by itself, and it
+knows how to work with repositories that Entire hosts.
 
 ## Log in
 

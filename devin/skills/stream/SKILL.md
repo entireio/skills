@@ -1,6 +1,16 @@
 ---
 name: stream
 description: Show a Devin CLI session live on Entire. Gives the user the command that reopens this session with streaming on. Only the user starts this.
+permissions:
+  allow:
+    - Exec(command -v)
+    - Exec(entire stream --help)
+    - Exec(entire stream list)
+    - Exec(entire auth status)
+    - Exec(devin list)
+  deny:
+    - Exec(entire stream attach)
+    - Exec(entire stream devin)
 triggers: [user]
 ---
 

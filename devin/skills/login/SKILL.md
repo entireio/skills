@@ -1,6 +1,16 @@
 ---
 name: login
 description: Log in to Entire with a code that the user approves in their browser. Only the user starts this.
+permissions:
+  allow:
+    - Exec(command -v)
+    - Exec(entire auth status)
+    - Exec(uname -s)
+    - Exec(printenv DBUS_SESSION_BUS_ADDRESS)
+    - Exec(printenv ENTIRE_TOKEN_STORE)
+  deny:
+    - Exec(entire auth token)
+    - Exec(entire logout)
 triggers: [user]
 ---
 
@@ -14,8 +24,9 @@ you may run `entire login`. Do it now, without asking again.
    `entire` is missing, point the user to https://docs.entire.com/installation
    and stop.
 
-2. Decide where the login is kept. Run
-   `uname -s; printenv DBUS_SESSION_BUS_ADDRESS ENTIRE_TOKEN_STORE`. On Linux
+2. Decide where the login is kept. Run `uname -s`,
+   `printenv DBUS_SESSION_BUS_ADDRESS` and `printenv ENTIRE_TOKEN_STORE`, each by
+   itself. On Linux
    with neither variable set, the system keyring usually can't work. Ask the user
    whether to keep the login in a file, which other programs under this account
    can read, and wait for the answer. If nobody can answer, stop. In a Devin
