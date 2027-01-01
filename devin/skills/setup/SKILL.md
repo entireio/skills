@@ -35,8 +35,16 @@ run it.
    On Windows, point the user to https://docs.entire.com/installation instead.
 
 3. If `entire-agent-devin` is missing, explain that it records Devin sessions and
-   has no release yet, so the script builds it from one fixed commit. That needs
-   Go 1.21 or later:
+   has no release yet. The build needs Go 1.26 or a Go installation that can
+   download that toolchain. If the installed plugin contains
+   `devin/recorder/go.mod`, offer its bundled source and show the following
+   command for approval. Use only the verified plugin folder from step 2.
+
+   ```bash
+   bash '<plugin folder>/devin/setup/setup.sh' install-capture --source '<plugin folder>/devin/recorder'
+   ```
+
+   Otherwise the script downloads one fixed commit. Offer this command instead:
 
    ```bash
    bash '<plugin folder>/devin/setup/setup.sh' install-capture

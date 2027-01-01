@@ -1,6 +1,6 @@
 # Entire setup for Devin
 
-> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `749ac2c` and CLI 0.14.1. For cloud capture, use a CLI build that includes the cloud routing change. Version 0.14.1 misses events delivered above the repository.
+> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `18069da` and CLI 0.14.1. For Cloud capture on CLI 0.14.1, set the clone directory as described below. Without it, this version misses events delivered above the repository.
 
 `setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
@@ -69,7 +69,7 @@ maintenance:
     run: entire enable --agent devin
 ```
 
-It saves prompts, replies, tool output, and Devin's thinking. Entire removes the secrets that it recognizes, but it can miss some. A `git push` also pushes these checkpoints, unless you [keep them local](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local).
+It can save prompts, replies and tool output. Local sessions can also include Devin's thinking. Entire removes the secrets that it recognizes, but it can miss some. A `git push` also pushes these checkpoints, unless you [keep them local](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local).
 
 The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
 
@@ -79,7 +79,31 @@ Keep one opted-in clone per cloud workspace when repositories have different aud
 
 To save a cloud session on Entire, Devin's service account needs the `writer` role. Cloud hooks report tool calls and results. The final reply is available when Devin supplies it. They can omit the first prompt and leave out Devin's thinking, the model and token counts. When Devin omits the first prompt, recording before the first shell command lets Entire link a commit made by that command. This requires both the plugin's `PreToolUse` hook and a recorder that handles it. That case has been checked with simulated cloud events and real Git commits.
 
-Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065) and [capture changes](https://entire.com/gh/entireio/external-agents/-/trails/3719/changes/15). After updating both pins, verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
+For hooks that start above a clone on CLI 0.14.1, export
+`ENTIRE_DEVIN_CLOUD_REPO` in the session environment before starting Devin.
+For a clone at `~/repos/delivery-window`, use `delivery-window`. The updated
+plugin checks the Cloud session ID and limits forwarding to that direct child.
+It needs `/usr/bin/python3` and Devin's plugin root. This path has been checked
+with simulated events, the released CLI and real commits. Keep one enabled
+clone per session. The selector applies to hooks started above a clone.
+
+Unscoped Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065) and [capture changes](https://entire.com/gh/entireio/external-agents/-/trails/3719/changes/15). After updating both pins, verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
+
+## Install from a trusted development kit
+
+In a terminal in the extracted kit directory, choose an empty prefix you own.
+The two commands install the kit's CLI, Git helper and recorder. Graph and Brain
+are optional and skipped in this mode. Rebuild first with `./build.sh` if the
+included binaries do not match your machine. The local build requires Go and
+downloads uncached dependencies.
+
+```sh
+export ENTIRE_DEVIN_PREFIX="$PWD/installed"
+bash plugin/devin/setup/setup.sh install --local-bin "$PWD/bin"
+export PATH="$ENTIRE_DEVIN_PREFIX/bin:$PATH"
+entire-devin install-capture --source "$PWD/src/agents/entire-agent-devin"
+entire devin check --tools
+```
 
 ## Before you let Devin push
 

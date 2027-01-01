@@ -431,3 +431,41 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   const failure = exec({ success: true, output: 'charges retry failed: the gateway is not idempotent\n\nExit code: 1', error: null }, 'python src/pay.py');
   assert.match(run(dir, { ...failure, session_id: 's2' }, inherited).context.additionalContext, /Never retry charges/);
 });
+
+test('Cloud routing sends events only to the selected clone', (t) => {
+  const dir = setup(t, 'printf "%s|%s|%s|" "$PWD" "$*" "$GIT_DIR" > "$HOME/where"; cat >> "$HOME/where"');
+  const parent = path.join(dir, 'repos');
+  const repo = path.join(parent, 'my repo');
+  mkdirSync(path.join(repo, '.git'), { recursive: true });
+  mkdirSync(path.join(repo, '.entire'));
+  const local = path.join(repo, '.entire/settings.local.json');
+  writeFileSync(local, '{"external_agents":true}');
+  fake(path.join(parent, 'sibling', 'bin'), 'touch "$HOME/untrusted"');
+  symlinkSync(repo, path.join(parent, 'alias'));
+  const cloud = JSON.stringify({ session_id: 'devin-' + 'a'.repeat(32), prompt: '$(touch "$HOME/ran")' });
+  const where = path.join(dir, 'where');
+  function fire(event, name, input = cloud, env = {}) {
+    const result = spawnSync('/bin/sh', ['-c', events[event][0].hooks[0].command], {
+      ...options(dir, {
+        DEVIN_PROJECT_DIR: parent, ENTIRE_DEVIN_CLOUD_REPO: name, GIT_DIR: '/unrelated',
+        PATH: `${parent}/sibling/bin:${dir}/bin:/usr/bin:/bin`, ...env,
+      }, 'repos'), input, encoding: 'utf8',
+    });
+    assert.deepEqual([result.status, result.stderr, result.stdout], [0, '', '']);
+    assert.ok(!existsSync(path.join(dir, 'untrusted')));
+    assert.ok(!existsSync(path.join(dir, 'ran')));
+  }
+  for (const [event, verb] of Object.entries(VERBS)) {
+    fire(event, 'my repo');
+    assert.equal(readFileSync(where, 'utf8'), `${repo}|hooks devin ${verb}||${cloud}`);
+    rmSync(where);
+  }
+  for (const name of ['', '.', '..', './my repo', '../repos/my repo', 'alias', 'MY REPO', 'missing']) fire('Stop', name);
+  for (const input of ['{', 'null', '{}', '{"session_id":"snowy-day"}']) fire('Stop', 'my repo', input);
+  fire('Stop', 'my repo', cloud, { CLAUDE_PLUGIN_ROOT: '' });
+  writeFileSync(local, '{"external_agents":false}');
+  fire('Stop', 'my repo');
+  rmSync(local);
+  fire('Stop', 'my repo');
+  assert.ok(!existsSync(where));
+});

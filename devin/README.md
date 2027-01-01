@@ -22,7 +22,9 @@ the CLI, Graph and Brain, and checks the setup.
 ## Install
 
 For the preview, use a checkout containing `.devin-plugin/plugin.json`. Run
-these commands from its root to install on this machine only.
+`devin plugins list` first. If your personal Entire plugin already appears,
+skip the local installation. Installing both makes the command name ambiguous.
+For a local installation, run these commands from the checkout root.
 
 ```bash
 devin auth login
@@ -157,8 +159,15 @@ provide tool activity. Final replies depend on what Devin reports. Reasoning, mo
 When a cloud hook runs from `~/repos` without identifying a repository,
 the CLI sends it to each eligible clone that opted in. Shared prompts and tool
 output can be stored in those clones and appear in checkpoints in every one
-where Devin commits. For isolated capture, keep one enabled repository in each
-cloud workspace.
+where Devin commits. Keep one enabled repository in each Cloud workspace. To restrict hooks that
+start above the repositories, set `ENTIRE_DEVIN_CLOUD_REPO` to one clone's
+directory name before the session starts. A missing directory, path containing a
+slash, symlink or clone without local opt-in receives nothing. The plugin uses
+`/usr/bin/python3` and Devin's `CLAUDE_PLUGIN_ROOT` for this path. This also
+allows CLI 0.14.1 to handle parent-directory events with the updated adapter.
+The selector cannot remove information about other repositories from messages.
+Do not use the older recorder at d1ba5b0 in Cloud. It can retain the sender's
+identity in checkpoint data.
 
 The hooks print nothing and never block Devin. They skip folders in
 `PATH` that are inside the repository, and do nothing if `PATH` has a relative
