@@ -31,8 +31,8 @@ run it.
    Choose a prefix the user owns outside the repository. The examples use
    `$HOME/.local`. Check that the user can write to its `bin` and
    `lib/entire-devin/bin` directories or create them under the nearest existing
-   parent without sudo. If that fails, stop and explain. The installer can
-   otherwise select passwordless sudo, which the bundled recorder build rejects.
+   parent without sudo. If that fails, stop and explain. Setting
+   `ENTIRE_DEVIN_PREFIX` explicitly prevents the installer from using sudo.
    Use the same absolute prefix on every command, even in separate shells.
 
    ```bash

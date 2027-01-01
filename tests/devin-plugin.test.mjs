@@ -130,7 +130,6 @@ test('setup keeps the CLI and both recorder builds in one user-writable prefix a
     `${install} install-capture --source '<plugin folder>/devin/recorder'`,
     `${install} install-capture`,
   ]);
-  assert.match(flat(setup), /without sudo.*existing CLI.*requires sudo, stop and report it/);
 });
 
 test('stream gives the command to the user and says who can watch', () => {

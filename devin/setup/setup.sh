@@ -61,8 +61,9 @@ Before install, run a command as "setup.sh <command>". After it:
     --keep-records              Keep them. They can hold secrets
 
 Environment:
-  ENTIRE_DEVIN_PREFIX  Install under this directory. The default is /usr/local,
-                       or ~/.local when /usr/local needs a password.
+  ENTIRE_DEVIN_PREFIX  Choose a writable install directory without using sudo.
+                       The default is /usr/local, or ~/.local when /usr/local
+                       needs a password.
 EOF
 }
 
@@ -89,6 +90,12 @@ use_prefix() {
   PREFIX="$1"
   LIB="$PREFIX/lib/entire-devin"
   SUDO=""
+  # WANT_PREFIX can also come from an installed wrapper. Only an explicit
+  # choice rules out passwordless sudo for a system-managed installation.
+  if [ -n "${ENTIRE_DEVIN_PREFIX:-}" ]; then
+    can_write "$LIB" && can_write "$LIB/bin" && can_write "$PREFIX/bin"
+    return
+  fi
   if can_write "$LIB" && can_write "$PREFIX/bin"; then return 0; fi
   if command -v sudo >/dev/null && sudo -n true 2>/dev/null; then SUDO=sudo; return 0; fi
   return 1
@@ -105,7 +112,7 @@ own_prefix() {
 }
 
 find_install() {
-  local p
+  local p access="${1:-}"
   if [ -n "$WANT_PREFIX" ]; then
     set -- "$WANT_PREFIX"
   else
@@ -113,7 +120,10 @@ find_install() {
   fi
   for p in "$@"; do
     [ -d "$p/lib/entire-devin" ] || continue
-    use_prefix "$p" || true
+    # Read-only checks can inspect an install even when they cannot update it.
+    if ! use_prefix "$p" && [ "$access" = writable ] && [ -n "${ENTIRE_DEVIN_PREFIX:-}" ]; then
+      die "cannot write to $p." "Run this as the user who installed Entire."
+    fi
     return 0
   done
   return 1
@@ -612,7 +622,7 @@ cmd_install_capture() {
       die "missing Devin capture module in $local_source." "Use the kit's src/agents/entire-agent-devin directory."
   fi
   platform >/dev/null
-  { find_install && [ -x "$LIB/bin/entire" ]; } ||
+  { find_install writable && [ -x "$LIB/bin/entire" ]; } ||
     die "Entire is not installed by this script." "Run the install command first, then this one."
   can_write "$LIB/bin" || [ -n "$SUDO" ] ||
     die "cannot write to $LIB." "Run this as the user who installed Entire, or with sudo."

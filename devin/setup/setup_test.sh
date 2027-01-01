@@ -119,6 +119,35 @@ SH
   [ ! -e "$T/network" ] || fail "curl was called"
 }
 
+test_explicit_prefix_never_uses_sudo() {
+  local as=()
+  local_fixture
+  run "$T/setup.sh" install --local-bin "$T/kit/bin"; rc 0
+  touch "$T/agent/go.mod" "$T/sudo-calls"
+  # Advertise passwordless sudo but never execute a privileged command.
+  # shellcheck disable=SC2016
+  stub sudo 'echo "$*" >> "$HOME/../sudo-calls"; [ "$*" = "-n true" ]'
+  if [ "$(id -u)" -eq 0 ]; then
+    command -v setpriv >/dev/null || fail "needs setpriv to drop root"
+    chmod 755 "$ROOT" "$T"
+    chown -R 65534:65534 "$T"
+    as=(setpriv --reuid=65534 --regid=65534 --clear-groups)
+  fi
+  # The tools directory is writable, but the public links cannot be updated.
+  trap 'chmod 755 "$PREFIX/bin"' EXIT
+  chmod 555 "$PREFIX/bin"
+  run ${as[@]+"${as[@]}"} "$T/setup.sh" install
+  rc 1; has "$OUT" "cannot write to $PREFIX"
+  run ${as[@]+"${as[@]}"} "$PREFIX/bin/entire-devin" install-capture --source "$T/agent"
+  rc 1; has "$OUT" "cannot write to $PREFIX"
+  [ ! -s "$T/sudo-calls" ] || fail "explicit prefix invoked sudo" "$(cat "$T/sudo-calls")"
+  # Without the variable, an installed copy discovers its own prefix and
+  # retains the default passwordless-sudo policy for system maintenance.
+  run ${as[@]+"${as[@]}"} env -u ENTIRE_DEVIN_PREFIX "$PREFIX/bin/entire-devin" install --local-bin "$T/kit/bin"
+  rc 1; has "$OUT" "local installs need a writable prefix"
+  has "$(cat "$T/sudo-calls")" "-n true"
+}
+
 test_devin_capture_does_not_wait_for_sign_in() {
   local_fixture
   run "$T/setup.sh" install --local-bin "$T/kit/bin" --service-account "$ACCOUNT"; rc 0
