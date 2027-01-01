@@ -108,8 +108,10 @@ Entire pushes them with your code unless
 repository can also have these hooks from `entire enable`. Having both records a
 prompt once.
 
-The hooks print nothing and never block Devin. If `PATH` has a relative entry,
-they do nothing, so that a repository can't supply its own `entire`.
+The hooks print nothing and never block Devin. They skip folders in
+`PATH` that are inside the repository, and do nothing if `PATH` has a relative
+entry, so that a repository can't supply its own `entire`. If your home folder is
+the repository, they skip nothing.
 
 ## Brain reminders
 
@@ -128,8 +130,8 @@ network, or call a model. Brain does note on disk which memories it showed. The
 hook never blocks Devin: if Brain is missing, too old or broken, Devin sees
 nothing. If Brain once takes more than 3 seconds, reminders stay off for the rest
 of that session. The hook works on Linux and macOS and needs `python3`. It stays
-silent if `PATH` has a relative entry, and doesn't run an `entire` that is inside
-the repository.
+silent if `PATH` has a relative entry, and doesn't run an `entire` or a `python3`
+that is inside the repository.
 
 Set `ENTIRE_BRAIN_REMINDERS=off` to turn the reminders off.
 

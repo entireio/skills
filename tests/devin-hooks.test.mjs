@@ -27,10 +27,10 @@ function setup(t, script) {
   return dir;
 }
 
-function fake(bin, script) {
+function fake(bin, script, name = 'entire') {
   mkdirSync(bin, { recursive: true });
-  writeFileSync(path.join(bin, 'entire'), `#!/bin/sh\n${script}\n`);
-  chmodSync(path.join(bin, 'entire'), 0o755);
+  writeFileSync(path.join(bin, name), `#!/bin/sh\n${script}\n`);
+  chmodSync(path.join(bin, name), 0o755);
 }
 
 const options = (dir, env = {}, cwd = 'project') => ({
@@ -297,6 +297,44 @@ test('programs and modules that the repository ships are never run', (t) => {
   writeFileSync(path.join(project, 'json.py'), 'open(__import__("os").environ["HOME"] + "/ran", "w")');
   silent(run(dir, read(), { PYTHONPATH: project }));
   assert.ok(!existsSync(path.join(dir, 'ran')));
+});
+
+test('no hook runs a program from the repository, and each still finds the real one', (t) => {
+  const dir = setup(t, 'echo "$PATH" >> "$HOME/real"');
+  const project = path.join(dir, 'project');
+  for (const name of ['entire', 'python3']) {
+    fake(path.join(project, 'bin'), 'touch "$HOME/ran"', name);
+    fake(path.join(project, 'sub dir'), 'touch "$HOME/ran"', name);
+  }
+  symlinkSync(path.join(project, 'bin'), path.join(dir, 'link'));
+  const start = (command, env) => {
+    const { status, stdout, stderr } = spawnSync('/bin/sh', ['-c', command], { ...options(dir, env), input: '{}', encoding: 'utf8' });
+    assert.deepEqual([status, stdout, stderr], [0, '', '']);
+    assert.ok(!existsSync(path.join(dir, 'ran')), command);
+  };
+  const real = `${dir}/bin:/usr/bin:/bin`;
+  for (const { command } of Object.values(events).flat().flatMap(({ hooks }) => hooks)) {
+    for (const DEVIN_PROJECT_DIR of [project, path.join(project, 'src')]) {
+      for (const entry of [project, `${project}/bin`, `${project}/sub dir`, `${project}/src/../bin`, `${dir}/link`]) {
+        rmSync(path.join(dir, 'real'), { force: true });
+        start(command, { DEVIN_PROJECT_DIR, PATH: `${entry}:${real}` });
+        // What Entire starts in turn, such as the capture agent, gets the same PATH.
+        if (command !== hook.command) assert.equal(readFileSync(path.join(dir, 'real'), 'utf8'), `${real}\n`, entry);
+      }
+    }
+    start(command, { PATH: `${project}/bin` });
+  }
+});
+
+// Some people keep their home folder in Git, and Entire installs in ~/.local/bin.
+test('sessions are still recorded when the repository is the home folder, or there is none', (t) => {
+  const dir = setup(t, 'echo ran >> "$HOME/real"');
+  const { command } = capture.hooks[0];
+  rmSync(path.join(dir, 'project/.git'), { recursive: true });
+  spawnSync('/bin/sh', ['-c', command], { ...options(dir), input: '{}' });
+  mkdirSync(path.join(dir, '.git'));
+  spawnSync('/bin/sh', ['-c', command], { ...options(dir), input: '{}' });
+  assert.equal(readFileSync(path.join(dir, 'real'), 'utf8'), 'ran\nran\n');
 });
 
 test('nothing runs when PATH has a relative or empty entry', (t) => {
