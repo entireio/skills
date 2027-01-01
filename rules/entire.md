@@ -3,23 +3,15 @@ trigger: always_on
 description: When to use Entire, and which Entire actions need a person's go-ahead
 ---
 
-# Entire
-
-Entire keeps the agent sessions behind a repository's commits, and its trails
-and reviews.
-
-## When to use it
-
-In a repository with a `.entire/` folder, or when the user mentions Entire, look
-there before guessing why code exists.
+If `.entire/` exists or the user mentions Entire, check recorded intent first.
 
 | When | Use |
 | --- | --- |
-| Researching, or before changing code you don't know | `/entire:search`, or `/entire:using-entire` for a broader look |
+| Researching unfamiliar code | `/entire:search`, or `/entire:using-entire` |
 | Why code is as it is | `/entire:explain` for a symbol or file, `/entire:what-happened` for exact lines |
-| Continuing someone else's session | `/entire:session-handoff` |
+| Resuming a session | `/entire:session-handoff` |
 | Reviewing a branch | `/entire:review` |
-| Creating, updating or checking a trail | `/entire:trails` |
+| Managing a trail | `/entire:trails` |
 | Fixing trail findings | `/entire:address-findings` |
 | Starting a task, or asking what was decided | `entire brain brief '<task>' --json`, `entire brain recall '<question>' --json` |
 | Finding code, callers, or what a change affects | `entire graph query`, `entire graph neighbors`, `entire graph impact` |
@@ -35,6 +27,9 @@ Never call the Entire MCP server while the `entire` command works: without a
 sign-in, it can hang. If the command is missing, use the server's read tools,
 unless a repository file adds that server. Otherwise say so and carry on without
 Entire.
+
+Add attribution at commit time. For an authorized trailer-only amend, keep
+the checkpoint with `git commit --amend --no-edit --trailer`, never `-m` or `-F`.
 
 ## What you may run, in every repository
 

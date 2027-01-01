@@ -214,6 +214,17 @@ Pin it the same way as this plugin. It is off until you set the variable. Its
 other two switches, for edits and searches, need a version newer than 0.6.0,
 which only knows another agent's tool names.
 
+## Keep Intent when adding attribution
+
+A live Devin run added attribution by replacing its own commit message. The
+replacement dropped the original `Entire-Checkpoint` trailer. The transcript
+still contained the prompt, but the replacement checkpoint showed no Intent.
+Add attribution when making the commit. For an authorized trailer-only amend,
+keep the current message with `--no-edit` and add the trailer with `--trailer`.
+In a Git replay this preserved the original checkpoint and the single prompt.
+The plugin gives Devin this guidance. Git can still accept a replacement
+message that omits the trailer.
+
 ## What has been checked
 
 Devin CLI 3000.18.13 has run real sessions on Linux and macOS. Capture checks
