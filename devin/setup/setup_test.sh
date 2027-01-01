@@ -68,6 +68,71 @@ test_install_check_and_uninstall() {
   [ -z "$(find "$XDG_DATA_HOME" -name 'entire-*' -o -name manifest.yml)" ] || fail "plugins left behind"
 }
 
+local_fixture() {
+  mkdir -p "$T/kit/bin" "$T/agent/cmd/entire-agent-devin" "$T/shm"
+  # Keep even uninstall and failed sign-in away from any real session cache.
+  sed "s|/dev/shm|$T/shm|g" "$HERE/setup.sh" >"$T/setup.sh"
+  chmod +x "$T/setup.sh"
+  stub curl "touch '$T/network'; exit 6"
+  cat >"$T/kit/bin/entire" <<'SH'
+#!/bin/sh
+case "$1" in
+  version) echo "Entire CLI dev" ;;
+  hooks) [ "${ENTIRE_TOKEN-unset}" = "" ] && echo blank || echo other ;;
+esac
+SH
+  printf '#!/bin/sh\necho git-remote-entire dev\n' >"$T/kit/bin/git-remote-entire"
+  chmod +x "$T/kit/bin/"*
+}
+
+test_local_install() {
+  local_fixture
+  run env -u ENTIRE_DEVIN_PREFIX "$T/setup.sh" install --local-bin "$T/kit/bin"; rc 1; has "$OUT" "choose a prefix"
+  cp "$T/kit/bin/git-remote-entire" "$T/helper"
+  printf '#!/bin/sh\necho git-remote-entire wrong\n' >"$T/kit/bin/git-remote-entire"
+  run "$T/setup.sh" install --local-bin "$T/kit/bin"; rc 1; has "$OUT" "matching versions"
+  [ ! -e "$PREFIX/bin/entire" ] || fail "installed mismatched binaries"
+  mv "$T/helper" "$T/kit/bin/git-remote-entire"
+  run "$T/setup.sh" install --local-bin "$T/kit/bin"; rc 0
+  run entire-devin install-capture --source "$T/agent"; rc 1; has "$OUT" "missing Devin capture module"
+  touch "$T/agent/go.mod"
+  cat >"$T/agent/agent" <<'SH'
+#!/bin/sh
+echo '{"name":"devin"}'
+SH
+  chmod +x "$T/agent/agent"
+  # shellcheck disable=SC2016
+  stub go 'test "$1" = build && test "$GOWORK" = off && test -f go.mod || exit 2
+    while [ "$#" -gt 1 ]; do
+      if [ "$1" = -o ]; then exec cp agent "$2"; fi
+      shift
+    done
+    exit 1'
+  run entire-devin install-capture --source "$T/agent"; rc 0
+  run entire-devin check --tools; rc 0; has "$OUT" "Local Devin capture agent"
+  echo changed >>"$PREFIX/bin/entire-agent-devin"
+  run entire-devin check --tools; rc 1; has "$OUT" "missing or has changed"
+  echo changed >>"$PREFIX/bin/git-remote-entire"
+  run entire-devin check --tools; rc 1; has "$OUT" "Git helper has changed"
+  run entire-devin uninstall --leave-repositories; rc 0
+  [ -z "$(find "$PREFIX" -type f -o -type l)" ] || fail "files left behind"
+  [ ! -e "$T/network" ] || fail "curl was called"
+}
+
+test_devin_capture_does_not_wait_for_sign_in() {
+  local_fixture
+  run "$T/setup.sh" install --local-bin "$T/kit/bin" --service-account "$ACCOUNT"; rc 0
+  printf '#!/bin/sh\ntouch "%s/asked"\nexit 1\n' "$T" >"$PREFIX/bin/devin-oidc"
+  chmod +x "$PREFIX/bin/devin-oidc"
+  run entire hooks devin user-prompt-submit; rc 0; has "$OUT" blank
+  [ ! -e "$T/asked" ] || fail "local capture tried to sign in"
+  run entire hooks git pre-push; rc 0; has "$OUT" "not signed in"
+  [ -e "$T/asked" ] || fail "pre-push lost service-account sign-in"
+  rm -rf "$T/asked" "$T/shm/"*
+  run git-remote-entire origin; rc 1; has "$OUT" "not signed in"
+  [ -e "$T/asked" ] || fail "Git helper lost service-account sign-in"
+}
+
 test_tampered_cli_is_refused() {
   # shellcheck disable=SC2016  # The stub expands this, not the test.
   stub curl 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo tampered >"$2"; shift; done'
@@ -483,7 +548,9 @@ test_bad_arguments() {
   run "$HERE/setup.sh" uninstall; rc 0; has "$OUT" "Nothing to remove"
   run "$HERE/setup.sh" uninstall --nope; rc 1; has "$OUT" "unknown option"
   run "$HERE/setup.sh" install-capture; rc 1; has "$OUT" "Run the install command first"
-  run "$HERE/setup.sh" install-capture --nope; rc 1; has "$OUT" "takes no options"
+  run "$HERE/setup.sh" install-capture --nope; rc 1; has "$OUT" "expected --source"
+  run "$HERE/setup.sh" install-capture --source .; rc 1; has "$OUT" "expected --source"
+  run "$HERE/setup.sh" install --local-bin .; rc 1; has "$OUT" "expected an absolute path"
 }
 
 # As in a Git hook. A build must not check out its files in that repository.

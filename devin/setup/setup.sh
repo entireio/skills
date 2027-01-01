@@ -12,7 +12,7 @@ BRAIN_VERSION=0.7.0
 
 # The capture agent has no release, so install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=749ac2c9c305575028b499fce5c05917b84adeb9
+CAPTURE_COMMIT=d6587085823a972cef57fa068c3013ad50c58e3b
 
 digest() {
   case "$1" in
@@ -39,12 +39,15 @@ Before install, run a command as "setup.sh <command>". After it:
 
   entire devin install          Install the Entire CLI, Graph, and Brain at
                                 pinned versions. Safe to run again
+    --local-bin <absolute dir>  Use trusted local entire and git-remote-entire
+                                binaries. Skip Graph and Brain downloads.
     --service-account <svc_id>  Also sign Devin cloud sessions in as this
                                 service account. "none" turns it off again
     --auth-url <url>            The service account's Auth URL. The default is
                                 https://us.auth.entire.io
   entire devin install-capture  Build and install the agent that records Devin
                                 sessions. It is unreleased and needs Go
+    --source <absolute dir>     Build a trusted local agent Go module.
   entire devin check            Say what is missing and how to fix it. Changes
                                 nothing. Exits 1 if there is something to fix
   entire devin check --tools    Check only the tools, for a snapshot build
@@ -174,7 +177,7 @@ exchange_token() {
   }
   now=$(date +%s)
   errors=$(mktemp)
-  # Every command waits for this, also hooks. macOS has no timeout program.
+  # Commands requiring sign-in wait here. macOS has no timeout program.
   # The input belongs to the command that is waiting, such as git's helper.
   ! command -v timeout >/dev/null || limit=(timeout -k 2 15)
   identity=$(${limit[@]+"${limit[@]}"} "$tool" token --audience "$AUTH_URL/api/authz/sts" </dev/null 2>"$errors") || status=$?
@@ -301,6 +304,14 @@ run_signed_in() {
     exec "$LIB/bin/$program" "$@"
   fi
 
+  # Devin gives each local capture hook 30 seconds. Exchanging an identity can
+  # take longer. A blank token also blocks fallback to a saved user login.
+  # Git hooks (including pre-push) and the Git helper still sign in below.
+  if [ "$program" = entire ] && [ "${1:-}" = hooks ] && [ "${2:-}" = devin ]; then
+    export ENTIRE_TOKEN=""
+    exec "$LIB/bin/$program" "$@"
+  fi
+
   if get_token; then
     ENTIRE_TOKEN="$TOKEN"
     ENTIRE_DEVIN_TOKEN_SHA256=$(printf '%s' "$TOKEN" | sha256_text)
@@ -385,7 +396,11 @@ install_file() {
 }
 
 # The archive's pinned digest, then the digest of each program taken from it.
-cli_record() { printf '%s\n' "$(digest "cli_$1")" "$(sha256 "$LIB/bin/entire")" "$(sha256 "$LIB/bin/git-remote-entire")"; }
+cli_record() {
+  local source="$1"
+  [ "$source" = local ] || source=$(digest "cli_$1")
+  printf '%s\n' "$source" "$(sha256 "$LIB/bin/entire")" "$(sha256 "$LIB/bin/git-remote-entire")"
+}
 
 installed_cli_is_current() {
   [ -x "$LIB/bin/entire" ] && [ -x "$LIB/bin/git-remote-entire" ] &&
@@ -446,13 +461,30 @@ install_plugin() {
   echo "Installed $name $version."
 }
 
+stage_local_cli() {
+  local tool version helper
+  [ -z "$SUDO" ] || die "local installs need a writable prefix." "Set ENTIRE_DEVIN_PREFIX to a directory that you own."
+  for tool in entire git-remote-entire; do
+    [ -f "$1/$tool" ] && [ -x "$1/$tool" ] ||
+      die "missing executable $tool in $1." "Run the kit's build.sh first."
+    cp "$1/$tool" "$TMP/$tool"
+  done
+  version=$(cli_version "$TMP/entire") || version=""
+  helper=$("$TMP/git-remote-entire" --version 2>/dev/null | sed -n '1p') || helper=""
+  [ -n "$version" ] && [ "$helper" = "git-remote-entire $version" ] ||
+    die "the local CLI and Git helper did not report matching versions." "Rebuild both with the kit's build.sh."
+}
+
 cmd_install() {
-  local target tool found account="" auth_url="" runner
+  local target tool found account="" auth_url="" runner local_bin=""
   while [ $# -gt 0 ]; do
     [ $# -ge 2 ] || die "$1 is not an option of install, or needs a value." "Run: setup.sh --help"
     case "$1" in
       --service-account) account="$2" ;;
       --auth-url) auth_url="$2" ;;
+      --local-bin)
+        case "$2" in /*) local_bin="$2" ;; *) die "expected an absolute path for --local-bin." "Use the kit's bin directory." ;; esac
+        ;;
       *) die "unknown option for install: $1" "Run: setup.sh --help" ;;
     esac
     shift 2
@@ -464,7 +496,11 @@ cmd_install() {
   [ -z "$auth_url" ] || [[ "$auth_url" =~ ^https://[A-Za-z0-9.-]+(:[0-9]+)?$ ]] ||
     die "--auth-url must be an https address with no path." "Copy the Auth URL from the service account's page in entire.com."
   target=$(platform)
+  if [ -n "$local_bin" ] && [ -z "$WANT_PREFIX" ]; then
+    die "choose a prefix for the local install." "Set ENTIRE_DEVIN_PREFIX to an absolute directory that you own."
+  fi
   for tool in curl git tar; do
+    if [ -n "$local_bin" ] && [ "$tool" != git ]; then continue; fi
     command -v "$tool" >/dev/null || die "$tool is not installed." "Install $tool, then run this again."
   done
   command -v sha256sum >/dev/null || command -v shasum >/dev/null ||
@@ -484,8 +520,14 @@ cmd_install() {
   TMP=$(mktemp -d)
   trap 'rm -rf "$TMP"' EXIT
 
+  if [ -n "$local_bin" ]; then stage_local_cli "$local_bin"; fi
   as_owner mkdir -p "$LIB/bin" "$PREFIX/bin"
-  if installed_cli_is_current "$target"; then
+  if [ -n "$local_bin" ]; then
+    install_file "$TMP/entire" entire
+    install_file "$TMP/git-remote-entire" git-remote-entire
+    cli_record local >"$LIB/cli.sha256"
+    echo "Installed the local Entire CLI and Git helper."
+  elif installed_cli_is_current "$target"; then
     echo "Entire CLI $CLI_VERSION is already installed."
   else
     download_cli "$target"
@@ -522,8 +564,10 @@ cmd_install() {
   fi
 
   # Brain needs Graph, so Graph goes first.
-  install_plugin graph "$GRAPH_VERSION" "$target"
-  install_plugin brain "$BRAIN_VERSION" "$target"
+  if [ -z "$local_bin" ]; then
+    install_plugin graph "$GRAPH_VERSION" "$target"
+    install_plugin brain "$BRAIN_VERSION" "$target"
+  fi
 
   # Devin's build exports $ENVRC to later steps and to the session.
   if [ -n "${ENVRC:-}" ]; then
@@ -542,18 +586,31 @@ cmd_install() {
 }
 
 # The commit, then the digest of the program that was built from it.
-capture_record() { printf '%s\n' "$CAPTURE_COMMIT" "$(sha256 "$LIB/bin/entire-agent-devin")"; }
+capture_record() { printf '%s\n' "${1:-$CAPTURE_COMMIT}" "$(sha256 "$LIB/bin/entire-agent-devin")"; }
 
 installed_capture_is_current() {
-  [ -x "$LIB/bin/entire-agent-devin" ] && [ "$(cat "$LIB/capture.sha256" 2>/dev/null)" = "$(capture_record)" ]
+  [ -x "$LIB/bin/entire-agent-devin" ] && [ "$(cat "$LIB/capture.sha256" 2>/dev/null)" = "$(capture_record "${1:-}")" ]
+}
+
+install_capture_binary() {
+  grep -Eq '"name": *"devin"' <<<"$("$TMP/entire-agent-devin" info 2>/dev/null)" ||
+    die "the Devin capture agent was built but does not run. Nothing was installed." "Report it at https://github.com/entireio/skills/issues"
+  install_file "$TMP/entire-agent-devin" entire-agent-devin
+  capture_record "$1" | as_owner tee "$LIB/capture.sha256" >/dev/null
 }
 
 # Temporary, until entire-agent-devin has a release to download.
 cmd_install_capture() {
-  local version source
+  local version source local_source=""
   # The CLI hides certificate variables from plugins.
   local certificate="If your network uses its own certificate, run: entire-devin install-capture. The hyphen matters."
-  [ $# -eq 0 ] || die "install-capture takes no options." "Run: entire devin install-capture"
+  if [ $# -gt 0 ]; then
+    [ $# -eq 2 ] && [ "$1" = --source ] && [[ "$2" = /* ]] ||
+      die "expected --source <absolute directory> or no arguments." "Run: entire devin install-capture"
+    local_source="$2"
+    [ -f "$local_source/go.mod" ] && [ -d "$local_source/cmd/entire-agent-devin" ] ||
+      die "missing Devin capture module in $local_source." "Use the kit's src/agents/entire-agent-devin directory."
+  fi
   platform >/dev/null
   { find_install && [ -x "$LIB/bin/entire" ]; } ||
     die "Entire is not installed by this script." "Run the install command first, then this one."
@@ -562,7 +619,18 @@ cmd_install_capture() {
   umask 022
   check_directories
   check_link entire-agent-devin
-  if installed_capture_is_current; then
+  if [ -n "$local_source" ]; then
+    [ -z "$SUDO" ] || die "local builds need a writable prefix." "Choose a prefix that you own."
+    TMP=$(mktemp -d)
+    trap 'rm -rf "$TMP"' EXIT
+    # Rebuild when explicitly requested, using the caller's Go cache offline.
+    (cd "$local_source" &&
+      env -u GOOS -u GOARCH GOWORK=off CGO_ENABLED=0 GOFLAGS=-mod=readonly \
+        go build -trimpath -buildvcs=false -o "$TMP/entire-agent-devin" ./cmd/entire-agent-devin) </dev/null ||
+      die "could not build the local Devin capture agent." "Check the Go toolchain and module cache."
+    install_capture_binary local
+    echo "Installed the Devin capture agent from local source."
+  elif installed_capture_is_current; then
     echo "The Devin capture agent is already installed."
   else
     # Go 1.21 and later can download the newer Go that the agent needs.
@@ -588,10 +656,7 @@ cmd_install_capture() {
         go build -trimpath -buildvcs=false -o "$TMP/entire-agent-devin" ./cmd/entire-agent-devin) </dev/null ||
       die "could not build the Devin capture agent." \
         "Allow proxy.golang.org, storage.googleapis.com, and sum.golang.org in the network policy. Then run this again. $certificate"
-    grep -Eq '"name": *"devin"' <<<"$("$TMP/entire-agent-devin" info 2>/dev/null)" ||
-      die "the Devin capture agent was built but does not run. Nothing was installed." "Report it at https://github.com/entireio/skills/issues"
-    install_file "$TMP/entire-agent-devin" entire-agent-devin
-    capture_record | as_owner tee "$LIB/capture.sha256" >/dev/null
+    install_capture_binary "$CAPTURE_COMMIT"
     echo "Installed the Devin capture agent, built from commit $CAPTURE_COMMIT."
   fi
   as_owner ln -sfn "$LIB/bin/entire-agent-devin" "$PREFIX/bin/entire-agent-devin"
@@ -659,10 +724,13 @@ check_plugin() {
 }
 
 check_tools() {
-  local version
+  local version local_cli=""
   if ! command -v entire >/dev/null; then
     fix "The Entire CLI is not on PATH." "Run the install step of this script, or see https://docs.entire.com/installation"
     return 1
+  fi
+  if find_install && [ "$(command -v entire)" -ef "$PREFIX/bin/entire" ] && grep -qx local "$LIB/cli.sha256" 2>/dev/null; then
+    local_cli=yes
   fi
   version=$(cli_version entire)
   if [ -z "$version" ]; then
@@ -671,7 +739,9 @@ check_tools() {
   elif older_than "$version" "$CLI_VERSION"; then
     fix "Entire CLI $version is older than $CLI_VERSION, the version this setup was tested with." \
       "Update it: https://docs.entire.com/installation"
-  elif find_install && [ "$(command -v entire)" -ef "$PREFIX/bin/entire" ] && ! installed_cli_is_current "$(platform)"; then
+  elif [ -n "$local_cli" ] && ! installed_cli_is_current local; then
+    fix "The local CLI or Git helper has changed." "Repeat install --local-bin with the trusted kit directory."
+  elif [ -z "$local_cli" ] && find_install && [ "$(command -v entire)" -ef "$PREFIX/bin/entire" ] && ! installed_cli_is_current "$(platform)"; then
     fix "The Entire CLI has changed since it was installed." "Run: \"$PREFIX/bin/entire-devin\" install"
   else
     ok "Entire CLI $version"
@@ -688,8 +758,18 @@ check_tools() {
     fix "git-remote-entire is not on PATH, so git cannot use entire:// remotes." "Install Entire again. It ships with the CLI."
   fi
 
-  if find_install && [ "$(command -v entire-agent-devin)" -ef "$PREFIX/bin/entire-agent-devin" ] && ! installed_capture_is_current; then
+  if find_install && grep -qx local "$LIB/capture.sha256" 2>/dev/null; then
+    if [ "$(command -v entire-agent-devin)" -ef "$PREFIX/bin/entire-agent-devin" ] && installed_capture_is_current local; then
+      ok "Local Devin capture agent"
+    else
+      fix "The local Devin capture agent is missing or has changed." "Repeat install-capture --source with the trusted agent directory."
+    fi
+  elif find_install && [ "$(command -v entire-agent-devin)" -ef "$PREFIX/bin/entire-agent-devin" ] && ! installed_capture_is_current; then
     fix "The Devin capture agent is not the version that this setup was tested with." "Run: entire devin install-capture"
+  fi
+  if [ -n "$local_cli" ]; then
+    note "Local kit installation. Graph and Brain are optional and were skipped."
+    return 0
   fi
   check_plugin graph "$GRAPH_VERSION" Graph
   check_plugin brain "$BRAIN_VERSION" Brain
