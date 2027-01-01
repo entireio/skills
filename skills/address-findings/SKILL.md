@@ -165,7 +165,8 @@ Process findings highest severity first (high → medium → low). For each:
    If it applies cleanly **and passes the scope check in rule 6**, apply and
    resolve in one step. A patch is tied to the commit it was written against; if
    `--check` says HEAD has moved, treat the patch as conflicting and use the
-   manual path below.
+   manual path below. If the user asked you to commit or push, leave `--resolve`
+   out here and resolve after that succeeds.
 
    ```bash
    entire trail finding apply <sel> '<finding-id>' --resolve
@@ -174,7 +175,8 @@ Process findings highest severity first (high → medium → low). For each:
 2. **Otherwise** (no patch, the patch conflicts, or the fix needs reasoning):
    read the finding body, open the file at its location, and make the smallest
    correct edit that addresses it. If a fast, relevant local check exists for the
-   touched code (a build or a focused test), run it. Then resolve:
+   touched code (a build or a focused test), run it. Then resolve, or if the user
+   asked you to commit or push, resolve after that succeeds:
 
    ```bash
    entire trail finding resolve <sel> '<finding-id>' -m '<one line: what you changed>'

@@ -85,6 +85,7 @@ For a guided walkthrough, see the
 | Build a task playbook from similar prior work | `have we done this before` |
 | Walk through a feature's history step by step | `replay the auth feature` |
 | Learn a repository topic from checkpoint history | `teach me how auth works in this repo` |
+| Open a trail for a branch, or see what blocks its merge | `what is blocking this trail` |
 | Address open review findings on an Entire trail | `address the findings on trail 42` |
 | Link a session to the repos it edited | `attach this session to the api repo` |
 
