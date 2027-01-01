@@ -28,8 +28,10 @@ sign-in, it can hang. If the command is missing, use the server's read tools,
 unless a repository file adds that server. Otherwise say so and carry on without
 Entire.
 
-Add attribution at commit time. For an authorized trailer-only amend, keep
-the checkpoint with `git commit --amend --no-edit --trailer`, never `-m` or `-F`.
+Include any required co-author in the original commit. Only if asked to
+amend for credit, substitute the real name and email in
+`git commit --amend --no-edit --trailer 'Co-authored-by: Name <email>'`
+to keep the checkpoint.
 
 ## What you may run, in every repository
 

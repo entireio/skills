@@ -216,14 +216,16 @@ which only knows another agent's tool names.
 
 ## Keep Intent when adding attribution
 
-A live Devin run added attribution by replacing its own commit message. The
-replacement dropped the original `Entire-Checkpoint` trailer. The transcript
-still contained the prompt, but the replacement checkpoint showed no Intent.
-Add attribution when making the commit. For an authorized trailer-only amend,
-keep the current message with `--no-edit` and add the trailer with `--trailer`.
-In a Git replay this preserved the original checkpoint and the single prompt.
-The plugin gives Devin this guidance. Git can still accept a replacement
-message that omits the trailer.
+Include any required co-author in the original commit. If you need to add
+one later, keep the current commit message and substitute the co-author’s
+name and email in this command.
+
+```sh
+git commit --amend --no-edit --trailer 'Co-authored-by: Name <email>'
+```
+
+Replacing the message with `--amend -m` can drop the original
+`Entire-Checkpoint` trailer and leave Intent blank.
 
 ## What has been checked
 
