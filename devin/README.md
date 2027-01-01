@@ -163,8 +163,8 @@ where Devin commits. Keep one enabled repository in each Cloud workspace. To res
 start above the repositories, set `ENTIRE_DEVIN_CLOUD_REPO` to one clone's
 directory name before the session starts. A missing directory, path containing a
 slash, symlink or clone without local opt-in receives nothing. The plugin uses
-`/usr/bin/python3` and Devin's `CLAUDE_PLUGIN_ROOT` for this path. This also
-allows CLI 0.14.1 to handle parent-directory events with the updated adapter.
+`/usr/bin/python3` for this path. This also allows CLI 0.14.1 to handle
+parent-directory events with the updated adapter.
 The selector cannot remove information about other repositories from messages.
 Do not use the older recorder at d1ba5b0 in Cloud. It can retain the sender's
 identity in checkpoint data.
@@ -173,6 +173,10 @@ The hooks print nothing and never block Devin. They skip folders in
 `PATH` that are inside the repository, and do nothing if `PATH` has a relative
 entry, so that a repository can't supply its own `entire`. If your home folder is
 the repository, they skip nothing.
+
+Scoped Cloud capture and Brain reminders locate their scripts through
+`PLUGIN_ROOT`. If it is unset, they use `CLAUDE_PLUGIN_ROOT` for compatibility.
+An empty, relative or missing path skips the script without blocking Devin.
 
 ## Brain reminders
 
@@ -226,7 +230,7 @@ end-to-end verification.
 | Devin commands | Interactive `/entire:status` verified recording and login on macOS. A plain `-p` prompt with the same text returned a greeting. Earlier checks exercised setup, help, the login prompt and the logout confirmation. |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
-| Finding the plugin's files from a hook, for Brain and Graph | Checked for Brain in one real session: Devin CLI sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, as its [changelog](https://docs.devin.ai/cli/changelog/stable) says |
+| Plugin paths for Brain and scoped Cloud capture | Hook tests cover `PLUGIN_ROOT` and the `CLAUDE_PLUGIN_ROOT` fallback. A live Brain session used `CLAUDE_PLUGIN_ROOT`. |
 | Session capture | A live Mac CLI session and its resume made two commits. Both checkpoints were pushed to a private Entire repository and read back from a fresh clone. Each contained its own prompt once. |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |

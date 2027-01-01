@@ -6,7 +6,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" session-start; else entire hooks devin session-start; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" session-start; else entire hooks devin session-start; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -18,7 +18,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" user-prompt-submit; else entire hooks devin user-prompt-submit; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" user-prompt-submit; else entire hooks devin user-prompt-submit; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" pre-tool-use; else entire hooks devin pre-tool-use; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" pre-tool-use; else entire hooks devin pre-tool-use; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -42,7 +42,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" post-tool-use; else entire hooks devin post-tool-use; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" post-tool-use; else entire hooks devin post-tool-use; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { command -v python3 >/dev/null && python3 -I \"${CLAUDE_PLUGIN_ROOT}/devin/hooks/brain-reminders.py\"; } 2>/dev/null; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; command -v python3 >/dev/null && python3 -I \"$plugin/devin/hooks/brain-reminders.py\"; } 2>/dev/null; exit 0",
             "timeout": 5
           }
         ]
@@ -64,7 +64,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" stop; else entire hooks devin stop; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" stop; else entire hooks devin stop; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]
@@ -76,7 +76,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then [ -n \"$CLAUDE_PLUGIN_ROOT\" ] && /usr/bin/python3 -I \"$CLAUDE_PLUGIN_ROOT/devin/hooks/cloud-capture.py\" session-end; else entire hooks devin session-end; fi; } >/dev/null 2>&1; exit 0",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { if [ -z \"$r\" ] && [ \"${ENTIRE_DEVIN_CLOUD_REPO+x}\" = x ]; then plugin=\"${PLUGIN_ROOT-${CLAUDE_PLUGIN_ROOT-}}\"; case \"$plugin\" in /*) ;; *) exit 0;; esac; /usr/bin/python3 -I \"$plugin/devin/hooks/cloud-capture.py\" session-end; else entire hooks devin session-end; fi; } >/dev/null 2>&1; exit 0",
             "timeout": 30
           }
         ]

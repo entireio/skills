@@ -270,6 +270,20 @@ test('silent on input it does not expect', (t) => {
   ]) silent(run(dir, event));
 });
 
+test('Brain uses PLUGIN_ROOT first and never loads a relative plugin path', (t) => {
+  const dir = setup(t, `printf %s '${facts(GOTCHA)}'`);
+  const plugin = path.join(dir, 'plugin with spaces');
+  symlinkSync(root, plugin);
+  const relative = path.join(dir, 'project/fake/devin/hooks');
+  mkdirSync(relative, { recursive: true });
+  writeFileSync(path.join(relative, 'brain-reminders.py'), 'open("ran", "w")');
+  for (const env of [{ PLUGIN_ROOT: 'fake' }, { PLUGIN_ROOT: '' }, { PLUGIN_ROOT: '/nonexistent' },
+    { CLAUDE_PLUGIN_ROOT: 'fake' }, { CLAUDE_PLUGIN_ROOT: undefined }]) silent(run(dir, read(), env));
+  assert.ok(!existsSync(path.join(dir, 'project/ran')));
+  assert.ok(run(dir, read(), { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: '/nonexistent' }).context);
+  assert.ok(run(dir, read('s2'), { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: undefined }).context);
+});
+
 test('a missing hook script does not block Devin', (t) => {
   // python3 exits 2 when it can't open a script, and Devin reads 2 as "block".
   silent(run(setup(t), read(), { CLAUDE_PLUGIN_ROOT: '/nonexistent' }));
@@ -456,13 +470,20 @@ test('Cloud routing sends events only to the selected clone', (t) => {
     assert.ok(!existsSync(path.join(dir, 'ran')));
   }
   for (const [event, verb] of Object.entries(VERBS)) {
-    fire(event, 'my repo');
-    assert.equal(readFileSync(where, 'utf8'), `${repo}|hooks devin ${verb}||${cloud}`);
-    rmSync(where);
+    for (const env of [{}, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: undefined },
+      { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: '/nonexistent' }]) {
+      fire(event, 'my repo', cloud, env);
+      assert.equal(readFileSync(where, 'utf8'), `${repo}|hooks devin ${verb}||${cloud}`);
+      rmSync(where);
+    }
   }
   for (const name of ['', '.', '..', './my repo', '../repos/my repo', 'alias', 'MY REPO', 'missing']) fire('Stop', name);
   for (const input of ['{', 'null', '{}', '{"session_id":"snowy-day"}']) fire('Stop', 'my repo', input);
-  fire('Stop', 'my repo', cloud, { CLAUDE_PLUGIN_ROOT: '' });
+  const relative = path.join(parent, 'fake/devin/hooks');
+  mkdirSync(relative, { recursive: true });
+  writeFileSync(path.join(relative, 'cloud-capture.py'), 'open("../ran", "w")');
+  for (const env of [{ PLUGIN_ROOT: 'fake' }, { PLUGIN_ROOT: '' }, { PLUGIN_ROOT: '/nonexistent' },
+    { CLAUDE_PLUGIN_ROOT: 'fake' }, { CLAUDE_PLUGIN_ROOT: '' }]) fire('Stop', 'my repo', cloud, env);
   writeFileSync(local, '{"external_agents":false}');
   fire('Stop', 'my repo');
   rmSync(local);
