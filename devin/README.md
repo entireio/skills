@@ -227,12 +227,13 @@ end-to-end verification.
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
 | Installing from GitHub | Check that the default branch contains the Devin manifest before testing a fresh installation. |
-| Devin commands | Interactive `/entire:status` verified recording and login on macOS. A plain `-p` prompt with the same text returned a greeting. Earlier checks exercised setup, help, the login prompt and the logout confirmation. |
+| Devin commands | On macOS, interactive `/entire:status` and `devin -p '/entire:status'` both reported the correct account and recording status in Devin CLI 3000.18.13. Earlier checks exercised setup, help, the login prompt and the logout confirmation. |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
 | Plugin paths for Brain and scoped Cloud capture | Hook tests cover `PLUGIN_ROOT` and the `CLAUDE_PLUGIN_ROOT` fallback. A live Brain session used `CLAUDE_PLUGIN_ROOT`. |
 | Session capture | A live Mac CLI session and its resume made two commits. Both checkpoints were pushed to a private Entire repository and read back from a fresh clone. Each contained its own prompt once. |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
-| Devin cloud | A fresh session loaded the personal plugin and used a development CLI and recorder with repository-level hooks removed. The first shell command committed a file. A scoped service account pushed the checkpoint, and a fresh clone recovered the prompt and command. The missing-prompt variant was exercised with simulated events and real Git commits. |
-| Devin Desktop | A clean install, capture, resume and checkpoint inspection still need verification on the release versions. |
+| Devin Cloud | A fresh Linux session used the personal plugin with one enabled clone and no repository-level Devin hooks. With Entire CLI `4024382` and recorder `7de3021`, Devin committed the 61-minute test. All four tests passed in a fresh clone. The hosted checkpoint contained the prompt once. Only hook data was available, so Entire marked the transcript incomplete as expected. |
+| Missing first prompt in Cloud | Simulated events and real Git commits verified capture when Devin omitted the prompt event. |
+| Devin Desktop | Sign-in failed with `command 'devin.login' not found`. Capture, resume and checkpoint inspection remain unverified on Desktop. |

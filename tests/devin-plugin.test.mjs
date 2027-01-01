@@ -121,6 +121,18 @@ test('setup distinguishes the ZIP module from the Git install and the separate k
   assert.match(guide, /Entire-for-Devin\.zip.*--source "\$PWD\/src\/agents\/entire-agent-devin"/);
 });
 
+test('setup keeps the CLI and both recorder builds in one user-writable prefix across shells', () => {
+  const setup = read('devin/skills/setup/SKILL.md');
+  const commands = [...setup.matchAll(/```bash\n([\s\S]*?)```/g)].map((block) => block[1].trim());
+  const install = `ENTIRE_DEVIN_PREFIX="$HOME/.local" bash '<plugin folder>/devin/setup/setup.sh'`;
+  assert.deepEqual(commands, [
+    `${install} install`,
+    `${install} install-capture --source '<plugin folder>/devin/recorder'`,
+    `${install} install-capture`,
+  ]);
+  assert.match(flat(setup), /without sudo.*existing CLI.*requires sudo, stop and report it/);
+});
+
 test('stream gives the command to the user and says who can watch', () => {
   const skill = flat(read('devin/skills/stream/SKILL.md'));
   for (const text of [
