@@ -15,9 +15,6 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 // Official plugins that may be missing here. Only their bare name is allowed, since
 // nothing checks their subcommands and flags.
 const PLUGINS_NOT_CHECKED = ['investigate', 'run', 'stream'];
-// The stream plugin knows these once its Devin support is released. Remove them then.
-const NOT_RELEASED = ['stream devin -- --resume VALUE', 'stream list', 'stream attach'];
-
 const cache = new Map();
 function help(command) {
   const key = command.join(' ');
@@ -68,7 +65,7 @@ function commandsIn(markdown) {
 }
 
 async function problem(text) {
-  if ([...PLUGINS_NOT_CHECKED, ...NOT_RELEASED].includes(text)) return null;
+  if (PLUGINS_NOT_CHECKED.includes(text)) return null;
   // Setup leaves Stream optional. The skill probes for it before suggesting installation.
   if (text === 'stream --help' && (await help(['stream'])).includes('the entire-stream plugin is not installed')) {
     return null;

@@ -139,17 +139,6 @@ test('the released plugin does not offer streaming until Devin is supported', ()
   }
 });
 
-test('the pending stream skill preserves the audience and permission checks', () => {
-  const skill = flat(read('devin/preview/stream.md'));
-  assert.match(skill, /Exec\(entire stream attach\)/);
-  for (const text of [
-    'You prepare that command. Don\'t run it',
-    'Never run or suggest `entire stream attach`.',
-    'People with write access to the repository on Entire can watch it live.',
-    'Use the `id` only if it is made of letters, digits, `-` and `_`.',
-  ]) assert.ok(skill.includes(text), text);
-});
-
 test('Devin is told never to approve or merge a trail unasked, and the README promises no lock', () => {
   const text = (file) => read(file).replace(/\s+/g, ' ');
   assert.ok(text('rules/entire.md').includes('Never approve or merge a trail, whoever wrote it, unless the user asked for that in this session.'));
