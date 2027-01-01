@@ -28,11 +28,12 @@ start. Where a step says stop, stop, and offer no other way.
    cloud session, say that it isn't supported there yet and stop.
 
 2. Run `entire stream --help`.
-   - If it lists no `devin`, the installed stream plugin can't do this yet. Say
+   - If the CLI says the plugin is missing or the command is unknown, give
+     the user `entire plugin install stream` and stop.
+   - If the command fails for another reason, report that error and stop.
+   - If help lists no `devin`, the installed stream plugin can't do this yet. Say
      so, give the user `entire plugin upgrade stream`, and stop. If that brings
      no newer version, support for Devin hasn't been released.
-   - If `stream` itself is unknown, give them `entire plugin install stream` and
-     stop.
 
 3. Run `entire auth status --json`. If `logged_in` is not `true`, ask the user to
    run `/entire:login` first, and stop.

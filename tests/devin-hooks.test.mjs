@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -66,7 +66,8 @@ const exec = (response, command = 'make test') => ({
 });
 
 const VERBS = {
-  SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit', PostToolUse: 'post-tool-use',
+  SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit',
+  PreToolUse: 'pre-tool-use', PostToolUse: 'post-tool-use',
   Stop: 'stop', SessionEnd: 'session-end',
 };
 
@@ -75,7 +76,7 @@ test('every session event is passed on, silently, whatever Entire does', (t) => 
   const event = JSON.stringify({ session_id: 's1', prompt: '$(touch "$HOME/ran")' });
   for (const [name, verb] of Object.entries(VERBS)) {
     const [{ matcher, hooks }] = events[name];
-    assert.equal(matcher, '');
+    assert.equal(matcher, name === 'PreToolUse' ? '^exec$' : '');
     assert.equal(hooks.length, 1);
     assert.equal(hooks[0].timeout, 30);
     for (const end of ['exit 0', 'exit 2', 'kill -SEGV $$']) {
@@ -111,6 +112,7 @@ test('a crash shows nothing in bash either', { skip: !bash && 'bash is not insta
 });
 
 test('Brain reminders use one event, with an anchored matcher and a timeout', () => {
+  assert.equal(events.PreToolUse.length, 1);
   assert.equal(events.PostToolUse.length, 2);
   assert.match(capture.hooks[0].command, /entire hooks devin/);
   assert.equal(group.matcher, '^(read|edit|write|exec)$');
@@ -401,7 +403,13 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   const dir = setup(t);
   const project = path.join(dir, 'project');
   rmSync(path.join(project, '.git'), { recursive: true });
-  const env = { ...process.env, HOME: dir, ENTIRE_BRAIN_NO_EGRESS: '1', ENTIRE_PLUGIN_DIR: '' };
+  // Find the installed binary before changing HOME. Keep Brain's data in the test directory.
+  const data = process.env.XDG_DATA_HOME || path.join(homedir(), '.local', 'share');
+  const plugins = process.env.ENTIRE_PLUGIN_DIR || path.join(data, 'entire', 'plugins');
+  const env = {
+    ...process.env, HOME: dir, ENTIRE_BRAIN_NO_EGRESS: '1', ENTIRE_PLUGIN_DIR: path.join(dir, 'plugins'),
+    PATH: `${path.join(plugins, 'bin')}:${process.env.PATH}`,
+  };
   const real = spawnSync('sh', ['-c', 'command -v entire'], { encoding: 'utf8' }).stdout.trim();
   const ran = (command, args) => {
     const result = spawnSync(command, args, { cwd: project, env, encoding: 'utf8' });
@@ -413,7 +421,7 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   ran('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x']);
   ran('entire', ['brain', 'remember', 'Never retry charges in src/pay.py: the gateway is not idempotent',
     '--path', 'constraints.payments.retry', '--kind', 'gotcha', '--json']);
-  const inherited = { ...process.env, HOME: dir, PATH: `${path.dirname(real)}:${process.env.PATH}` };
+  const inherited = { ...env, PATH: `${path.dirname(real)}:${env.PATH}` };
   assert.match(run(dir, read(), inherited).context.additionalContext, /Never retry charges/);
   // The same file, read while Devin works in another repository.
   const elsewhere = { ...read('s3'), tool_input: { file_path: path.join(project, 'src/pay.py') } };

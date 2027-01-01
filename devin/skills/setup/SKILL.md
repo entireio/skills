@@ -24,8 +24,9 @@ run it.
 
 2. If `entire` is missing, offer the setup script of this plugin. It installs the
    Entire CLI, Graph and Brain at fixed versions, and checks each download against
-   a checksum. The script is `devin/setup/setup.sh` in the plugin's folder, which
-   is two folders above the one this skill is in:
+   a checksum. Locate the installed plugin root by going three folders up from
+   `devin/skills/setup/`. Check for `.devin-plugin/plugin.json` there and use the
+   `devin/setup/setup.sh` from that installation.
 
    ```bash
    bash '<plugin folder>/devin/setup/setup.sh' install

@@ -62,6 +62,8 @@ test('login runs in the background, never prints a token and never logs out', ()
   const skill = flat(read('devin/skills/login/SKILL.md'));
   for (const text of [
     'nohup entire login --device >"$log" 2>&1 </dev/null &',
+    'put `ENTIRE_TOKEN_STORE=file` immediately before `nohup`',
+    'ENTIRE_TOKEN_STORE=file entire auth status --json',
     'Stop there and wait for their answer.',
     'Never print a token, and never run `entire auth token`.',
     'give them the command to run',

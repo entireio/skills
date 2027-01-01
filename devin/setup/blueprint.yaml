@@ -1,4 +1,5 @@
-# DRAFT, UNPROVEN. Written from Devin's documentation and not yet run in Devin.
+# Preview. Cloud capture was tested with newer builds than the pinned installer.
+# Sign-in and capture are opt-in. See the setup README before enabling either.
 # https://docs.devin.ai/onboard-devin/environment/blueprint-reference
 #
 # Paste this into your organization blueprint: Settings > Environment >
@@ -23,8 +24,8 @@ initialize:
   - name: Install the Entire CLI, Graph, and Brain
     run: |
       set -euo pipefail
-      commit=95eaff151f483c2d8376a3a56f78117daddd3f69
-      sha256=6d73256dc6aa0b55c1986c4d70dadc5ad2db0e708b893db8235efae5ca3cdc0c
+      commit=6098f9da5a9780f4456352035be1d2062748bed4
+      sha256=f37fe87a711b31e3d938831c71f507be75973806f70a215089a92d035f11e7b8
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -

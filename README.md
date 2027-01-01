@@ -330,12 +330,15 @@ Copilot auto-discovers skills from `.copilot/skills/`.
 <details>
 <summary>Devin (preview)</summary>
 
+From the root of a checkout containing `.devin-plugin/plugin.json`:
+
 ```bash
-devin plugins install entireio/skills
+devin auth login
+devin plugins install --local .
 ```
 
-This adds the skills and a short rule about when to use Entire. So far it has been tried only in a few signed-in Devin CLI sessions on Linux. See
-[devin/README.md](devin/README.md) for settings and limits.
+This adds the shared skills, Devin commands, rules and hooks on this machine.
+See [Entire for Devin](devin/README.md) for cloud setup, capture and tested versions.
 
 </details>
 

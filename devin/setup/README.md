@@ -1,6 +1,6 @@
 # Entire setup for Devin
 
-> **Draft.** The script's tests pass on Linux (x86-64 and ARM64) and macOS (ARM64), on GitHub's machines and with a simulated Devin. Nothing here has run in Devin cloud yet.
+> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `749ac2c` and CLI 0.14.1. For cloud capture, use a CLI build that includes the cloud routing change. Version 0.14.1 misses events delivered above the repository.
 
 `setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
@@ -12,7 +12,7 @@
 | `entire devin check --tools` | Checks only the tools, for a snapshot build that has no sign-in or repository. |
 | `entire devin uninstall` | Removes what `install` and `install-capture` added, and lists what stays. |
 
-For Devin cloud, copy [`blueprint.yaml`](blueprint.yaml) into your organization blueprint.
+For Devin cloud, copy [`blueprint.yaml`](blueprint.yaml) into your organization blueprint. By default it installs and checks the tools only. [Sign-in](#sign-devin-sessions-in) and [capture](#record-devin-sessions) each require an extra step.
 
 ## Sign Devin sessions in
 
@@ -41,7 +41,7 @@ This sign-in is set up for app.devin.ai. A Devin with its own address [issues to
 
 Store it only as a Devin secret named `ENTIRE_TOKEN`, then delete the file.
 
-Sign-in is tested with Devin's own `devin-oidc` against a stand-in server, not yet with Devin or Entire.
+A live Devin Cloud session exchanged its identity using `devin-oidc` and a service account bound to the organization, user and session. It cloned a private Entire repository and pushed a commit with its checkpoint. The test installed the sign-in helper inside the session. A fresh blueprint build still needs verification.
 
 ## Use an Entire mirror
 
@@ -53,7 +53,7 @@ entire repo remote add entire
 
 ## Record Devin sessions
 
-`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs Go 1.21 or later, and access to github.com, proxy.golang.org, storage.googleapis.com, and sum.golang.org.
+`entire-agent-devin` has no release yet, so this builds it from one reviewed commit. It needs the CLI installed by `setup.sh`, Go 1.21 or later, and access to github.com, proxy.golang.org, storage.googleapis.com, and sum.golang.org.
 
 ```bash
 entire devin install-capture
@@ -61,7 +61,7 @@ entire devin install-capture
 
 Then, in each repository, run `entire enable --agent devin` once and commit `.devin/hooks.v1.json` and `.entire/`. Every other clone needs the same command too, because Git doesn't track the setting that turns capture on. There it changes no committed file.
 
-For Devin cloud, turn on the capture step in [`blueprint.yaml`](blueprint.yaml), install [Entire's plugin](../README.md), and add this to the blueprint of each repository:
+For Devin cloud, turn on the capture step in [`blueprint.yaml`](blueprint.yaml), install [Entire's plugin](../README.md), and add this to the blueprint of the repository you want recorded:
 
 ```yaml
 maintenance:
@@ -73,7 +73,13 @@ It saves prompts, replies, tool output, and Devin's thinking. Entire removes the
 
 The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
 
-`entire devin check` says when the last capture failed. Capture is tested with made-up session events, and in a few real sessions of Devin CLI on Linux with an unreleased Entire CLI. There, a commit made in a session's first tool call has no model name in its checkpoint's details. It has not run in Devin cloud or Devin Desktop. To save a cloud session on Entire, Devin's service account needs the `writer` role. In the cloud the agent expects only what hooks report, so Devin's thinking, the model, and token counts are missing.
+Keep one opted-in clone per cloud workspace when repositories have different audiences. Cloud hooks can run in `~/repos` without identifying a repository. The CLI forwards those events to each enabled clone that permits external agents. If Devin commits in multiple such clones, their checkpoints can share prompts and tool output.
+
+`entire devin check` reports a failure in the last capture. Real Devin CLI sessions have been captured on Linux and macOS with development builds. A commit in the first tool call can lack the model name.
+
+To save a cloud session on Entire, Devin's service account needs the `writer` role. Cloud hooks report tool calls and results. The final reply is available when Devin supplies it. They can omit the first prompt and leave out Devin's thinking, the model and token counts. When Devin omits the first prompt, recording before the first shell command lets Entire link a commit made by that command. This requires both the plugin's `PreToolUse` hook and a recorder that handles it. That case has been checked with simulated cloud events and real Git commits.
+
+Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065) and [capture changes](https://entire.com/gh/entireio/external-agents/-/trails/3719/changes/15). After updating both pins, verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
 
 ## Before you let Devin push
 

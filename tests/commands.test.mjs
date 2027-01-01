@@ -69,6 +69,10 @@ function commandsIn(markdown) {
 
 async function problem(text) {
   if ([...PLUGINS_NOT_CHECKED, ...NOT_RELEASED].includes(text)) return null;
+  // Setup leaves Stream optional. The skill probes for it before suggesting installation.
+  if (text === 'stream --help' && (await help(['stream'])).includes('the entire-stream plugin is not installed')) {
+    return null;
+  }
   const words = text.split(/\s+/);
   const command = [];
   for (const word of words) {
@@ -96,6 +100,8 @@ test('the checker itself rejects a command and a flag that do not exist', async 
   assert.match(await problem('brain nonsense'), /no such command/);
   assert.equal(await problem('run'), null);
   assert.ok(await problem('run nonsense'));
+  assert.equal(await problem('stream --help'), null);
+  assert.ok(await problem('stream --nonsense'));
   assert.match(await problem('graph nonsense'), /no such command/);
   assert.match(await problem('search VALUE --nonsense'), /has no --nonsense/);
   assert.match(await problem('search VALUE -Z'), /has no -Z/);

@@ -21,14 +21,19 @@ the CLI, Graph and Brain, and checks the setup.
 
 ## Install
 
+For the preview, use a checkout containing `.devin-plugin/plugin.json`. Run
+these commands from its root to install on this machine only.
+
 ```bash
 devin auth login
-devin plugins install entireio/skills
+devin plugins install --local .
+devin plugins info entire
 ```
 
-The install asks before it goes on. It also adds the plugin to your personal
-plugins, so your cloud sessions and other devices get it. For this machine only,
-clone this repository and run `devin plugins install --local <folder>`.
+Check that Devin lists the commands, rules and hooks. Once the manifest is on
+the default branch, `devin plugins install entireio/skills` adds the plugin to
+your personal plugins for cloud sessions and other devices. The installer
+asks before it goes on.
 
 In the web app, add the plugin in Customize.
 
@@ -126,8 +131,8 @@ default branch. Also block direct pushes and require a review.
 
 ## Session capture
 
-The plugin runs `entire hooks devin` when a session starts or ends, before and
-after each turn, and after every tool call. That records a session only if:
+The plugin runs `entire hooks devin` at session and turn boundaries, before
+`exec`, and after every tool call. That records a session only if:
 
 - Entire is enabled in the repository
 - `external_agents` is `true` in its `.entire/settings.local.json`. Git doesn't
@@ -139,8 +144,21 @@ Otherwise nothing is recorded, though Entire may add to its own log in
 `.entire/logs/`. Recorded sessions go where the repository's other sessions go:
 Entire pushes them with your code unless
 [you turn that off](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local). A
-repository can also have these hooks from `entire enable`. Having both records a
-prompt once.
+repository can also have these hooks from `entire enable`. When Claude Code hooks
+are also installed, use a CLI build with the
+[Devin hook routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065)
+to avoid duplicate capture. CLI 0.14.1 predates this fix.
+
+In the cloud, Devin sometimes omits the first prompt event. The new recorder
+can start a turn before the first shell command so that even a commit in that
+command can get a checkpoint. A missing prompt is marked as missing. Cloud hooks
+provide tool activity. Final replies depend on what Devin reports. Reasoning, model and token counts are unavailable.
+
+When a cloud hook runs from `~/repos` without identifying a repository,
+the CLI sends it to each eligible clone that opted in. Shared prompts and tool
+output can be stored in those clones and appear in checkpoints in every one
+where Devin commits. For isolated capture, keep one enabled repository in each
+cloud workspace.
 
 The hooks print nothing and never block Devin. They skip folders in
 `PATH` that are inside the repository, and do nothing if `PATH` has a relative
@@ -185,20 +203,23 @@ which only knows another agent's tool names.
 
 ## What has been checked
 
-Checked with Devin CLI 3000.18.13 and Entire CLI 0.14.1 on Linux. The plugin was
-installed there from a local folder with a real login, and a few short sessions
-have run with it, using an unreleased Entire CLI and capture agent.
+Devin CLI 3000.18.13 has run real sessions on Linux and macOS. Capture checks
+used development builds of the Entire CLI and recorder. The setup script pins
+older versions. A clean install using the final release versions still needs
+end-to-end verification.
 
 | Part | State |
 | --- | --- |
-| Installing from a local folder | Checked: Devin listed the 13 shared skills, both rules and the hooks. The always-on rule is in the session's context |
+| Installing from a local folder | Devin CLI loaded all 21 skills, two rules and seven hooks. The personal ZIP installation also showed all three counts in Devin Cloud. |
 | When Devin chooses to load `rules/commands.md` | Unproven. Devin lists it as one it decides about: [rules docs](https://docs.devin.ai/cli/extensibility/rules) |
 | Every `entire` command and flag in the skills and the rule exists | Checked against `--help` |
-| Installing from GitHub, and the `/entire:` names | Unproven: [plugin docs](https://docs.devin.ai/cli/extensibility/plugins/overview) |
+| Installing from GitHub | Check that the default branch contains the Devin manifest before testing a fresh installation. |
+| Devin commands | Interactive `/entire:status` verified recording and login on macOS. A plain `-p` prompt with the same text returned a greeting. Earlier checks exercised setup, help, the login prompt and the logout confirmation. |
 | Signing in to the MCP server from Devin | Unproven past the sign-in link: [MCP docs](https://docs.devin.ai/cli/extensibility/mcp/configuration) |
 | The MCP entry above | Devin CLI lists it with the five tools off, and can switch it off and on. A refused call to one of them: unproven |
 | Finding the plugin's files from a hook, for Brain and Graph | Checked for Brain in one real session: Devin CLI sets `CLAUDE_PLUGIN_ROOT` for plugin hooks, as its [changelog](https://docs.devin.ai/cli/changelog/stable) says |
-| Session capture | Checked in one real session that was killed, resumed, and committed by Devin. The checkpoint has both prompts and all tool calls that ran. If Devin commits in the very first tool call of a session, that checkpoint lacks the model's name. With Entire CLI 0.14.1, checked only with made-up events |
+| Session capture | A live Mac CLI session and its resume made two commits. Both checkpoints were pushed to a private Entire repository and read back from a fresh clone. Each contained its own prompt once. |
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
-| Devin Desktop and cloud sessions | Unproven: [plugins guide](https://docs.devin.ai/product-guides/plugins) |
+| Devin cloud | A fresh session loaded the personal plugin and used a development CLI and recorder with repository-level hooks removed. The first shell command committed a file. A scoped service account pushed the checkpoint, and a fresh clone recovered the prompt and command. The missing-prompt variant was exercised with simulated events and real Git commits. |
+| Devin Desktop | A clean install, capture, resume and checkpoint inspection still need verification on the release versions. |

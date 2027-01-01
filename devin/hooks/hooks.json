@@ -24,6 +24,18 @@
         ]
       }
     ],
+    "PreToolUse": [
+      {
+        "matcher": "^exec$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "case \":$PATH\" in *:[!/]*|*:) exit 0;; esac; r=$(cd \"${DEVIN_PROJECT_DIR:-.}\" 2>/dev/null && pwd -P) || exit 0; while [ -n \"$r\" ] && [ ! -e \"$r/.git\" ] && [ ! -L \"$r/.git\" ]; do r=${r%/*}; done; if [ -n \"$r\" ] && [ \"$r\" != \"$(cd 2>/dev/null && pwd -P)\" ]; then p=; set -f; IFS=:; for d in $PATH; do q=$(cd \"$d\" 2>/dev/null && pwd -P) || continue; case \"$q/\" in \"$r\"/*) ;; *) p=$p:$d;; esac; done; unset IFS; set +f; [ -n \"$p\" ] || exit 0; PATH=${p#:}; fi; { entire hooks devin pre-tool-use; } >/dev/null 2>&1; exit 0",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
     "PostToolUse": [
       {
         "matcher": "",
