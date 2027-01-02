@@ -29,7 +29,7 @@ initialize:
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
-      bash "$script" install
+      ENTIRE_DEVIN_PINNED_INSTALL=1 bash "$script" install
       rm -f "$script"
   # To record Devin sessions in Entire, remove the "# " from these lines and
   # read "Record Devin sessions" in README.md. It saves prompts and tool output.
@@ -42,17 +42,17 @@ initialize:
   #   run: |
   #     bin=/usr/local/bin
   #     [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
-  #     "$bin/entire-devin" install-capture
+  #     ENTIRE_DEVIN_PINNED_INSTALL=1 "$bin/entire-devin" install-capture
 
 # Devin clears the build's environment variables before each build, and some
 # builds skip initialize. Running install again sets them and repairs anything
-# missing. It downloads the CLI only if there is a newer release.
+# missing. It uses the same pins as initialize.
 maintenance:
   - name: Keep Entire ready
     run: |
       bin=/usr/local/bin
       [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
-      "$bin/entire-devin" install
+      ENTIRE_DEVIN_PINNED_INSTALL=1 "$bin/entire-devin" install
 
 # A step that fails here fails the whole build, so this one only reports.
 post-build:
