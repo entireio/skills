@@ -23,8 +23,8 @@ run it.
    exists. Keep what is installed, and tell the user what you found.
 
 2. If `entire` is missing, offer the setup script of this plugin. It installs the
-   Entire CLI, Graph and Brain at fixed versions, and checks each download against
-   a checksum. Locate the installed plugin root by going three folders up from
+   latest Entire CLI, and Graph and Brain at fixed versions, and checks each download
+   against a checksum. Locate the installed plugin root by going three folders up from
    `devin/skills/setup/`. Check for `.devin-plugin/plugin.json` there and use the
    `devin/setup/setup.sh` from that installation.
 
@@ -41,9 +41,10 @@ run it.
 
    On Windows, point the user to https://docs.entire.com/installation instead.
 
-3. If `entire-agent-devin` is missing, explain that it records Devin sessions and
-   has no release yet. The recorder needs Go 1.26 or later. Go 1.21 or later
-   can download that toolchain when automatic toolchain selection is enabled.
+3. If `entire-agent-devin` is missing, explain that it records Devin sessions, and
+   offer to install its latest release. Until it has one, the script builds it
+   instead, which needs Go 1.26 or later. Go 1.21 or later can download that
+   toolchain when automatic toolchain selection is enabled.
    Verify the plugin folder as in step 2 even if the CLI was already installed.
    For an existing CLI, verify that the installer manages it under the prefix
    containing its `bin/entire` link. Check writability as in step 2 and use
@@ -60,8 +61,8 @@ run it.
    ```
 
    Git installations omit the bundled recorder. For those installations, offer
-   this command to download the pinned commit from `entireio/external-agents`.
-   If the commit is unavailable, report that and stop. Never substitute a branch.
+   this command to download it from `entireio/external-agents`. If that fails,
+   report it and stop. Never build a branch instead.
 
    ```bash
    ENTIRE_DEVIN_PREFIX="$HOME/.local" bash '<plugin folder>/devin/setup/setup.sh' install-capture

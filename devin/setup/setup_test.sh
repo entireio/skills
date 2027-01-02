@@ -162,12 +162,36 @@ test_devin_capture_does_not_wait_for_sign_in() {
   [ -e "$T/asked" ] || fail "Git helper lost service-account sign-in"
 }
 
+# The checksums say one thing and the archive is another.
 test_tampered_cli_is_refused() {
-  # shellcheck disable=SC2016  # The stub expands this, not the test.
-  stub curl 'while [ $# -gt 0 ]; do [ "$1" = -o ] && echo tampered >"$2"; shift; done'
+  stub curl "case \"\$*\" in *entire_*.tar.gz*) while [ \"\$1\" != -o ]; do shift; done; echo tampered >\"\$2\"; exit ;; esac
+    exec '$REAL_CURL' \"\$@\""
   run "$HERE/setup.sh" install; rc 1
-  has "$OUT" "does not match the pinned checksum"; has "$OUT" "Fix:"
+  has "$OUT" "does not match the checksum of that release"; has "$OUT" "Fix:"
   [ -z "$(find "$PREFIX" -type f -o -type l)" ] || fail "something was installed"
+}
+
+test_cli_is_updated_to_the_latest_release() {
+  "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
+  local record="$PREFIX/lib/entire-devin/cli.sha256" latest
+  latest=$(head -n 1 "$record")
+  case "$latest" in v[0-9]*.[0-9]*.[0-9]*) ;; *) fail "expected a release" "$latest" ;; esac
+  [ ! -e "$XDG_DATA_HOME/entire/plugins/bin/entire-graph" ] || fail "--cli-only installed Graph"
+  run "$HERE/setup.sh" install --cli-only; rc 0; has "$OUT" "Entire CLI ${latest#v} is already installed"
+
+  # An older one is replaced, and stays if the latest cannot be found.
+  sed -i.bak '1s/.*/v0.14.0/' "$record"
+  stub curl 'exit 6'
+  run entire-devin install --cli-only; rc 0; has "$OUT" "Kept Entire CLI"
+  [ "$(head -n 1 "$record")" = v0.14.0 ] || fail "changed the record"
+  rm "$T/stub/curl"
+  run entire-devin install --cli-only; rc 0; has "$OUT" "Installed Entire CLI ${latest#v}"
+  [ "$(head -n 1 "$record")" = "$latest" ] || fail "did not record the release"
+
+  # One that does not match what was installed is not kept.
+  echo changed >>"$PREFIX/lib/entire-devin/bin/entire"
+  stub curl 'exit 6'
+  run entire-devin install --cli-only; rc 1; has "$OUT" "could not download the Entire CLI"
 }
 
 test_changed_plugin_release_is_refused() {
@@ -281,7 +305,7 @@ test_install_warns_about_another_entire_first_in_path() {
 test_every_download_is_https_only() {
   stub curl "echo \"\$*\" >>'$T/curls'; exec '$REAL_CURL' \"\$@\""
   run "$HERE/setup.sh" install; rc 0
-  [ "$(wc -l <"$T/curls")" -eq 3 ] || fail "expected 3 downloads" "$(cat "$T/curls")"
+  [ "$(wc -l <"$T/curls")" -eq 5 ] || fail "expected 5 downloads" "$(cat "$T/curls")"
   ! grep -v -e "--proto =https" "$T/curls" || fail "a download allows other protocols"
 }
 
@@ -311,7 +335,8 @@ test_uninstall_stops_if_a_plugin_stays() {
 test_changed_program_is_replaced() {
   "$HERE/setup.sh" install >/dev/null 2>&1
   local real="$PREFIX/lib/entire-devin/bin/entire"
-  printf '#!/bin/sh\necho "Entire CLI %s"\n' "$(sed -n 's/^CLI_VERSION=//p' "$HERE/setup.sh")" >"$real"
+  printf '#!/bin/sh\necho "Entire CLI %s"\n' "$("$real" version | sed -n 's/^Entire CLI \([^ ]*\).*/\1/p')" >"$T/fake"
+  cp "$T/fake" "$real"
   run "$PREFIX/bin/entire-devin" check --tools; rc 1; has "$OUT" "has changed since it was installed"
   run "$PREFIX/bin/entire-devin" install; rc 0; has "$OUT" "Installed Entire CLI"
   echo "# changed" >>"$PREFIX/lib/entire-devin/bin/entire-devin"
@@ -445,7 +470,7 @@ hook() { echo "sh -c 'if command -v entire >/dev/null 2>&1; then { entire hooks 
 earlier_hook() { echo "sh -c 'if command -v entire >/dev/null 2>&1; then entire hooks devin $1 >/dev/null 2>&1 || true; fi'"; }
 
 test_check_every_devin_hook() {
-  # Stands in for the capture agent, which has no release to install.
+  # Stands in for the capture agent.
   # shellcheck disable=SC2016
   stub entire 'case "$1 $2" in
     "version "*) echo "Entire CLI 99.0.0" ;;
@@ -459,10 +484,10 @@ test_check_every_devin_hook() {
   new_repo
   mkdir .entire
   echo '{"external_agents": true}' >.entire/settings.local.json
-  local start prompt tool stop end off
-  start=$(hook session-start) prompt=$(hook user-prompt-submit) tool=$(hook post-tool-use) stop=$(hook stop) end=$(hook session-end)
+  local start prompt stop end off
+  start=$(hook session-start) prompt=$(hook user-prompt-submit) stop=$(hook stop) end=$(hook session-end)
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
   hasnt "$OUT" "not fully captured"; has "$OUT" "2 could not be checked."
   # On a person's own machine, no service account signs in.
@@ -471,22 +496,6 @@ test_check_every_devin_hook() {
   has "$OUT" "entire service-account grants <service account>"
   SIGNED_IN='{"logged_in": true, "account_type": "user"}' run "$HERE/setup.sh" check
   has "$OUT" "Signed in to Entire (user)"; hasnt "$OUT" "service account has"
-
-  # The agent keeps this file while the last capture has failed. Its text can
-  # come from a session, so the check must not repeat it.
-  mkdir .git/entire-devin
-  echo '{"time":"2026-12-27T10:20:30Z","session_id":"x","problem":"RUN evil"}' >.git/entire-devin/last-problem.json
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured at 2026-12-27T10:20:30Z."; hasnt "$OUT" evil
-  echo '{"time":"2026-12-27T10:20:30Z evil","problem":""}' >.git/entire-devin/last-problem.json
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured."; hasnt "$OUT" evil
-  # Every worktree of a repository shares that file.
-  git worktree add -q "$T/second"
-  mkdir "$T/second/.entire"
-  cp .entire/settings.local.json "$T/second/.entire/"
-  cd "$T/second"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "not fully captured."
-  cd "$T/repo"
-  rm -r .git/entire-devin
 
   # The CLI ignores the setting when Git tracks the file, staged or committed.
   git add -f .entire/settings.local.json
@@ -497,23 +506,20 @@ test_check_every_devin_hook() {
   git -c user.name=t -c user.email=t@example.com commit -qm "remove settings"
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
 
-  # Hooks from an earlier agent still capture. One of the five came later.
-  hooks_file SessionStart="$(earlier_hook session-start)" UserPromptSubmit="$(earlier_hook user-prompt-submit)" \
-    PostToolUse="$tool" Stop="$(earlier_hook stop)" SessionEnd="$(earlier_hook session-end)"
-  run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
+  # Hooks from an earlier agent still capture.
   hooks_file SessionStart="$(earlier_hook session-start)" UserPromptSubmit="$(earlier_hook user-prompt-submit)" \
     Stop="$(earlier_hook stop)" SessionEnd="$(earlier_hook session-end)"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: PostToolUse"
+  run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
 
   hooks_file Stop="$stop"
-  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, PostToolUse, SessionEnd"
+  run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: SessionStart, UserPromptSubmit, SessionEnd"
 
   # None of these captures anything.
   for fake in "true # $stop" "echo $stop" "false && $stop" ": entire hooks devin stop" "/tmp/other/entire hooks devin stop"; do
-    hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$fake" SessionEnd="$end"
+    hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$fake" SessionEnd="$end"
     run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop"
   done
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
   cp .devin/hooks.v1.json "$T/good"
   for fake in '.matcher = "never"' '.matcher = false' '.hooks[0].timeout = 0' '.hooks[0].timeout = "60"' '.hooks[0].timeout = false'; do
     jq ".Stop[0] |= ($fake)" "$T/good" >.devin/hooks.v1.json
@@ -522,10 +528,10 @@ test_check_every_devin_hook() {
   jq '.Stop[0] |= (del(.matcher) | .hooks[0].timeout = 60)' "$T/good" >.devin/hooks.v1.json
   run "$HERE/setup.sh" check; has "$OUT" "Devin hooks are in place"
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$end" SessionEnd="$stop"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$end" SessionEnd="$stop"
   run "$HERE/setup.sh" check; rc 1; has "$OUT" "No Entire hook runs on: Stop, SessionEnd"
 
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
   no_jq
   run env PATH="$T/stub:$T/nojq" "$HERE/setup.sh" check; rc 1; has "$OUT" "jq is not installed"
   echo "    devin" >"$AGENTS"
@@ -544,7 +550,7 @@ test_check_every_devin_hook() {
   hooks_file Stop="echo mine"
   run "$HERE/setup.sh" check; has "$OUT" "[?]    This repository has no Entire hooks for Devin"; hasnt "$OUT" "hooks are in place"
   has "$OUT" "or move it away first"
-  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" PostToolUse="$tool" Stop="$stop" SessionEnd="$end"
+  hooks_file SessionStart="$start" UserPromptSubmit="$prompt" Stop="$stop" SessionEnd="$end"
 
   # In the cloud, hooks in the repository do not prove anything.
   touch "$T/oidc_token"
@@ -596,6 +602,7 @@ test_git_variables_do_not_redirect_install_or_check() {
     [ -z "$(git status --porcelain)" ] || fail "changed files" "$(git status --porcelain | head)"
     [ ! -e .git/FETCH_HEAD ] || fail "fetched into the repository"
   }
+  agent_release ""
   # Only the checkout matters here, so Go need not build.
   # shellcheck disable=SC2016
   stub go 'case "$1" in version) echo "go version go1.99 x" ;; env) echo go1.99 ;; *) exit 1 ;; esac'
@@ -621,10 +628,60 @@ test_wrappers_keep_the_git_variables() {
   run env GIT_DIR=/some/repo "$PREFIX/bin/git-remote-entire" origin entire://x/et/a/b; has "$OUT" "dir=/some/repo"
 }
 
+# Serves RELEASE in $T/release as the capture agent's latest release, or none.
+agent_release() {
+  stub curl "case \"\$*\" in
+    *external-agents/releases/latest/*) [ -n '$1' ] || exit 22; echo 'https://github.com/entireio/external-agents/releases/download/$1/checksums.txt' ;;
+    *external-agents/releases/download/*) while [ \"\$1\" != -o ]; do shift; done; cp '$T/release/'\"\${3##*/}\" \"\$2\" ;;
+    *) exec '$REAL_CURL' \"\$@\" ;; esac"
+}
+make_agent_release() {
+  local target
+  mkdir -p "$T/release" "$T/agent"
+  printf '#!/bin/sh\n# %s\nprintf "{\\042name\\042: \\042devin\\042}"\n' "$1" >"$T/agent/entire-agent-devin"
+  chmod +x "$T/agent/entire-agent-devin"
+  for target in linux_amd64 linux_arm64 darwin_amd64 darwin_arm64; do
+    tar -czf "$T/release/entire-agent-devin_$target.tar.gz" -C "$T/agent" entire-agent-devin
+  done
+  (cd "$T/release" && { sha256sum -- *.tar.gz 2>/dev/null || shasum -a 256 -- *.tar.gz; } >checksums.txt)
+  agent_release "$1"
+}
+
+test_capture_agent_is_downloaded() {
+  "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
+  local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin"
+  stub go 'echo "go was called" >&2; exit 1'
+  agent_release ""
+  run entire-devin install-capture --release-only; rc 1; has "$OUT" "found no release"; hasnt "$OUT" "go was called"
+  [ ! -e "$real" ] || fail "something was installed"
+
+  make_agent_release v1.0.0
+  run entire-devin install-capture --release-only; rc 0; has "$OUT" "Installed the Devin capture agent v1.0.0"
+  [ -x "$PREFIX/bin/entire-agent-devin" ] || fail "the agent is not on PATH"
+  run entire-devin install-capture; rc 0; has "$OUT" "already installed"
+  run entire-devin check --tools; hasnt "$OUT" "capture agent has changed"
+
+  # A newer release replaces it. Without a network it stays, unless it changed.
+  make_agent_release v1.1.0
+  run entire-devin install-capture; rc 0; has "$OUT" "Installed the Devin capture agent v1.1.0"
+  agent_release ""
+  run entire-devin install-capture --release-only; rc 0; has "$OUT" "already installed"
+  echo "# changed" >>"$real"
+  run entire-devin check --tools; rc 1; has "$OUT" "capture agent has changed"
+  run entire-devin install-capture --release-only; rc 1; has "$OUT" "found no release"
+
+  make_agent_release v1.2.0
+  echo tampered >"$T/release/entire-agent-devin_linux_amd64.tar.gz"
+  for target in linux_arm64 darwin_amd64 darwin_arm64; do cp "$T/release/entire-agent-devin_linux_amd64.tar.gz" "$T/release/entire-agent-devin_$target.tar.gz"; done
+  run entire-devin install-capture; rc 1; has "$OUT" "does not match the checksum of that release"
+  grep -q changed "$real" || fail "replaced the agent"
+}
+
 # Builds the real agent from its pinned commit, so it needs Go.
 test_install_capture() {
   local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin" home="$T/home"
   "$HERE/setup.sh" install >/dev/null 2>&1
+  agent_release ""
   PATH="$PATH:$GO_PATH" run env -u GOPATH entire devin install-capture; rc 0
   has "$OUT" "built from commit $(sed -n 's/^CAPTURE_COMMIT=//p' "$HERE/setup.sh")"
   [ ! -e "$home/go" ] && [ ! -e "$home/.cache/go-build" ] || fail "left Go's caches behind"
@@ -633,7 +690,7 @@ test_install_capture() {
   new_repo
   identity
   run entire enable --agent devin --telemetry=false; rc 0
-  run entire devin check; has "$OUT" "Entire's Devin hooks are in place"; hasnt "$OUT" "not the version"
+  run entire devin check; has "$OUT" "Entire's Devin hooks are in place"; hasnt "$OUT" "capture agent has changed"
   git add .devin .entire
   git commit -qm hooks
 
@@ -661,49 +718,20 @@ test_install_capture() {
   stub go 'exit 1'
   run entire devin install-capture; rc 0; has "$OUT" "already installed"
   echo changed >>"$real"
-  run entire devin check --tools; rc 1; has "$OUT" "capture agent is not the version"; has "$OUT" "entire devin install-capture"
+  run entire devin check --tools; rc 1; has "$OUT" "capture agent has changed"; has "$OUT" "entire devin install-capture"
   run entire devin install-capture; rc 1; has "$OUT" "needs Go 1.21 or later"
   stub go 'echo go1.20.14'
   run entire devin install-capture; rc 1; has "$OUT" "needs Go 1.21 or later"
 
-  local records="$T/clone/.git/entire-devin"
-  # Work that no checkpoint has. The advice must come in an order that keeps it.
-  turn() {
-    local event='"session_id":"'"$1"'","prompt_id":"p1","cwd":"'"$PWD"'"'
-    echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"words of $1\"}" | entire hooks devin user-prompt-submit
-    echo "$1" >"$1.txt"
-    echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
-  }
-  saved() { entire checkpoint explain "$(git log -1 --format=%B | sed -n 's/^Entire-Checkpoint: //p')" --full --no-pager </dev/null 2>&1; }
-  turn right-order
-  run entire devin uninstall; rc 1; has "$OUT" "entire agent remove devin"; hasnt "$OUT" "disable --uninstall"
-  run entire agent remove devin; rc 1; has "$OUT" "right-order"
-  git add right-order.txt
-  git commit -qm "right order"
-  has "$(saved)" "words of right-order"
-
-  # In the other order the Git hooks are gone, and a commit saves nothing. The
-  # message must give the way back.
-  turn wrong-order
-  run entire disable --uninstall --force; rc 1
-  run entire devin uninstall; rc 1; has "$OUT" "A commit alone is not enough"; has "$OUT" "entire session attach <session id> --agent devin"
-  entire enable --agent devin --telemetry=false </dev/null >/dev/null 2>&1
-  git add wrong-order.txt
-  git commit -qm "wrong order"
-  hasnt "$(git log -1 --format=%B)" "Entire-Checkpoint: "
-  [ -f "$records/wrong-order.jsonl" ] || fail "the file is not named after the session"
-  run entire session attach wrong-order --agent devin --force; rc 0
-  has "$(saved)" "words of wrong-order"
-
-  # Uninstall in a repository with the agent's files asks for a choice first.
-  [ -n "$(ls -A "$records")" ] || fail "the agent keeps its files somewhere else now"
-  run entire devin uninstall --leave-repositories; rc 1; has "$OUT" "Nothing was removed"; has "$OUT" "commit your work first"
-  [ -x "$real" ] && [ -d "$records" ] || fail "removed something"
-  run entire devin uninstall --leave-repositories --delete-records; rc 0
+  # Taking Entire out of the repository deletes the agent's files with it.
+  [ -n "$(ls -A .entire/tmp/devin)" ] || fail "the agent keeps its files somewhere else now"
+  run entire devin uninstall; rc 1; has "$OUT" "still uses Entire"
+  run entire disable --uninstall --force; rc 0
+  [ ! -e .entire ] || fail "the agent's files are still there" "$(find .entire)"
+  [ ! -e .devin/hooks.v1.json ] || hasnt "$(cat .devin/hooks.v1.json)" "entire hooks"
+  run entire devin uninstall; rc 0
   [ -z "$(find "$PREFIX" -type f -o -type l)" ] || fail "files left behind" "$(find "$PREFIX")"
-  [ ! -e "$records" ] || fail "the agent's files are still there"
-  has "$OUT" "in other repositories"
-  # Nothing else of the session is outside Git's own folder and the clone.
+  # Nothing of the session is outside the clone.
   [ -z "$(find "$home" "$XDG_DATA_HOME" -name '*some-session*')" ] || fail "the agent wrote elsewhere"
 }
 
@@ -717,9 +745,6 @@ test_uninstall_stops_while_a_repository_uses_entire() {
   identity
   entire enable --agent claude-code --telemetry=false </dev/null >/dev/null 2>&1
   run entire devin uninstall; rc 1; has "$OUT" "still uses Entire. Nothing was removed."; has "$OUT" "that your team committed"
-  # That command fails if the capture agent is not installed.
-  hasnt "$OUT" "agent remove devin"
-  run entire devin uninstall --delete-records; rc 1; has "$OUT" "still uses Entire"
   # Turned off is not removed, and the hooks can outlive the settings.
   entire disable </dev/null >/dev/null 2>&1
   run entire devin uninstall; rc 1; has "$OUT" "still uses Entire"
@@ -751,32 +776,6 @@ test_uninstall_stops_while_a_repository_uses_entire() {
   [ ! -e "$PREFIX/bin/entire" ] || fail "the tools are still there"
 }
 
-# Git's own variables can name another repository.
-test_uninstall_ignores_git_variables() {
-  new_repo
-  git init -q "$T/other"
-  mkdir "$T/other/.git/entire-devin" .git/entire-devin
-  run env GIT_DIR="$T/other/.git" GIT_COMMON_DIR="$T/other/.git" GIT_WORK_TREE="$T/other" "$HERE/setup.sh" uninstall --delete-records; rc 0
-  [ -d "$T/other/.git/entire-devin" ] || fail "deleted another repository's files"
-  [ ! -e .git/entire-devin ] || fail "kept this repository's files"
-}
-
-test_uninstall_can_be_retried_after_half_a_deletion() {
-  "$HERE/setup.sh" install >/dev/null 2>&1
-  new_repo
-  mkdir .git/entire-devin
-  touch .git/entire-devin/one .git/entire-devin/two
-  # shellcheck disable=SC2016
-  stub rm 'case "$*" in *entire-devin) /bin/rm -f "$2/one"; exit 1 ;; *) exec /bin/rm "$@" ;; esac'
-  run entire-devin uninstall --delete-records; rc 1; has "$OUT" "Entire is still installed"
-  [ ! -e .git/entire-devin/one ] && [ -e .git/entire-devin/two ] || fail "the test did not stop halfway"
-  run entire version; rc 0
-  run entire graph version; rc 0
-  /bin/rm "$T/stub/rm"
-  run entire-devin uninstall --delete-records; rc 0
-  [ ! -e .git/entire-devin ] && [ ! -e "$PREFIX/bin/entire" ] || fail "the second run did not finish"
-}
-
 test_uninstall_escapes_paths() {
   new_repo
   local odd="$T"/$'odd\n[ok]   \033[2Jfake'
@@ -784,59 +783,23 @@ test_uninstall_escapes_paths() {
   mkdir -p "$odd/.entire/metadata"
   run "$HERE/setup.sh" uninstall; rc 0
   has "$OUT" '\n[ok]'; hasnt "$OUT" $'\033'; hasnt "$OUT" $'\n[ok]'
-  # The same for the repository's own path.
-  git init -q "$odd/repo"
-  mkdir "$odd/repo/.git/entire-devin"
-  cd "$odd/repo"
-  for option in "" --keep-records --delete-records; do
-    run "$HERE/setup.sh" uninstall ${option:+"$option"}
-    has "$OUT" '\n[ok]'; hasnt "$OUT" $'\033'; hasnt "$OUT" $'\n[ok]'
-  done
 }
 
-# The files are there even if no hook is in the repository, as with the plugin's
-# hooks alone. Every worktree shares them.
-test_uninstall_deletes_session_records() {
+# Git's own variables can name another repository.
+test_uninstall_names_session_copies() {
   new_repo
-  local records="$T/repo/.git/entire-devin"
+  git init -q "$T/other"
   git worktree add -q -b second "$T/second tree"
-  mkdir -p "$records" "$T/second tree/.entire/metadata/s1"
-  echo "a prompt" >"$records/s1.events"
-  cd "$T/second tree"
-
-  run "$HERE/setup.sh" uninstall --keep-records --delete-records; rc 1; has "$OUT" "do not go together"
-  run "$HERE/setup.sh" uninstall --keep-records; rc 0
-  has "$(tail -n 3 <<<"$OUT")" "Kept $(printf '%q' "$records"). It can hold prompts and tool output with secrets"
-  [ -e "$records/s1.events" ] || fail "deleted what it said it kept"
-  run "$HERE/setup.sh" uninstall --delete-records; rc 0; has "$OUT" "Deleted the capture agent's working files in $(printf '%q' "$records")"
-  [ ! -e "$records" ] || fail "the files are still there"
-  # It names the CLI's own copy, and leaves it.
-  has "$OUT" "second\\ tree/.entire/metadata"
-  [ -d "$T/second tree/.entire/metadata/s1" ] || fail "deleted the CLI's copy"
-  run "$HERE/setup.sh" uninstall; rc 0
-
-  # A link could lead to someone else's files.
-  mkdir "$T/other"
-  echo mine >"$T/other/file"
-  ln -s "$T/other" "$records"
-  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is a link"
-  [ -e "$T/other/file" ] && [ -L "$records" ] || fail "followed or removed the link"
-  rm "$records"
-  ln -s "$T/missing" "$records"
-  run "$HERE/setup.sh" uninstall; rc 1; has "$OUT" "has working files"
-  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is a link"
-  rm "$records"
-
-  # Deleting fails, or a running session writes the files again.
-  mkdir "$records"
-  stub rm 'exit 1'
-  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "could not delete all of"
-  stub rm 'exit 0'
-  run "$HERE/setup.sh" uninstall --delete-records; rc 1; has "$OUT" "is back"
+  mkdir -p "$T/second tree/.entire/metadata/s1" .entire/tmp/devin "$T/other/.entire/tmp/devin"
+  run env GIT_DIR="$T/other/.git" GIT_WORK_TREE="$T/other" "$HERE/setup.sh" uninstall; rc 0
+  has "$OUT" "They can hold secrets"; has "$OUT" "second\\ tree/.entire/metadata"; has "$OUT" "repo/.entire/tmp/devin"
+  hasnt "$OUT" "other/.entire"
+  [ -d "$T/second tree/.entire/metadata/s1" ] && [ -d .entire/tmp/devin ] || fail "deleted the copies"
 }
 
 test_capture_build_is_controlled() {
-  "$HERE/setup.sh" install >/dev/null 2>&1
+  "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
+  agent_release ""
   # shellcheck disable=SC2016
   stub go 'case "$1" in
 env) echo go1.26.0 ;;
@@ -847,13 +810,14 @@ build)
   chmod +x "$2" ;;
 esac'
   run env GOOS=plan9 GOARCH=arm GOWORK=/some/go.work GOFLAGS=-mod=mod entire-devin install-capture; rc 1
-  has "$OUT" "was built but does not run"
+  has "$OUT" "capture agent does not run"
   [ "$(cat "$T/build")" = "os= arch= work=off flags=-mod=readonly -modcacherw" ] || fail "built with the caller's settings" "$(cat "$T/build")"
   [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "installed the wrong program"
 }
 
 test_capture_agent_of_another_commit_is_refused() {
-  "$HERE/setup.sh" install >/dev/null 2>&1
+  "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
+  agent_release ""
   stub go 'echo go1.26.0'
   # shellcheck disable=SC2016
   stub git 'case "$*" in *" rev-parse FETCH_HEAD") echo 0000 ;; *" fetch "*) [ -z "$OFFLINE" ] ;; *) exec '"$(command -v git)"' "$@" ;; esac'
@@ -868,7 +832,8 @@ test_capture_agent_of_another_commit_is_refused() {
 # sum.golang.org only when it has to download a newer Go.
 test_failed_build_names_every_host() {
   local host
-  "$HERE/setup.sh" install >/dev/null 2>&1
+  "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
+  agent_release ""
   stub go 'case "$*" in "env GOVERSION") echo go1.26.0 ;; *) exit 1 ;; esac'
   run entire-devin install-capture; rc 1; has "$OUT" "could not build"
   for host in proxy.golang.org storage.googleapis.com sum.golang.org; do

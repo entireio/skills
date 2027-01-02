@@ -1,4 +1,4 @@
-# Preview. Cloud capture was tested with newer builds than the pinned installer.
+# Preview. Cloud capture was tested with development builds.
 # Sign-in and capture are opt-in. See the setup README before enabling either.
 # https://docs.devin.ai/onboard-devin/environment/blueprint-reference
 #
@@ -7,8 +7,8 @@
 # writes to disk in the snapshot that every session starts from.
 #
 # If a network policy applies, allow install.entire.com, github.com, and
-# *.githubusercontent.com. The capture step also needs proxy.golang.org,
-# storage.googleapis.com, and sum.golang.org.
+# *.githubusercontent.com. Until the capture agent has a release, its step also
+# needs Go, and proxy.golang.org, storage.googleapis.com, and sum.golang.org.
 #
 # The tools go in /usr/local, or in ~/.local if the build cannot write there.
 # Before release, pin a commit on the main branch.
@@ -46,7 +46,7 @@ initialize:
 
 # Devin clears the build's environment variables before each build, and some
 # builds skip initialize. Running install again sets them and repairs anything
-# missing. It downloads nothing when the tools are already in place.
+# missing. It downloads the CLI only if there is a newer release.
 maintenance:
   - name: Keep Entire ready
     run: |

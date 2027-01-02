@@ -1,18 +1,20 @@
 # Entire setup for Devin
 
-> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It pins capture agent `092a564` and CLI 0.14.1. For Cloud capture on CLI 0.14.1, set the clone directory as described below. Without it, this version misses events delivered above the repository.
+> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It installs the latest Entire CLI. Up to CLI 0.14.1, Cloud capture needs the clone directory set as described below. Without it, this version misses events delivered above the repository.
 
-`setup.sh` installs the Entire CLI, Graph, and Brain at pinned versions, checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
+`setup.sh` installs the latest Entire CLI, Graph and Brain at pinned versions, and the agent that records Devin sessions. It checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
 | Command | What it does |
 | --- | --- |
-| `./setup.sh install` | Installs the tools. You can run it again at any time. |
-| `entire devin install-capture` | Builds and installs the agent that records Devin sessions. It is unreleased. |
+| `./setup.sh install` | Installs the CLI, Graph and Brain. Run it again to update the CLI. `--cli-only` skips Graph and Brain. |
+| `entire devin install-capture` | Installs the latest agent that records Devin sessions. Run it again to update. |
 | `entire devin check` | Lists what is missing, with the command that fixes it. Changes nothing. Exits 1 if there is something to fix. It needs `jq` to check Devin's hooks. |
 | `entire devin check --tools` | Checks only the tools, for a snapshot build that has no sign-in or repository. |
 | `entire devin uninstall` | Removes what `install` and `install-capture` added, and lists what stays. |
 
 For Devin Cloud, [`blueprint.yaml`](blueprint.yaml) is a preview template. Its installer URL points to a review commit that could become unavailable after a squash or branch deletion. Check the [pins](#change-a-version) before copying it into your organization blueprint. By default it installs and checks the tools only. [Sign-in](#sign-devin-sessions-in) and [capture](#record-devin-sessions) each require an extra step.
+
+Without a blueprint, [Entire's plugin](../README.md) installs the CLI and the capture agent when a cloud session starts on a machine that has neither. Devin doesn't wait for that, so its first commands can run before the tools are there. A blueprint has them ready. Set `ENTIRE_PLUGIN_AUTO_INSTALL=off` to turn the automatic installation off.
 
 ## Sign Devin sessions in
 
@@ -53,13 +55,13 @@ entire repo remote add entire
 
 ## Record Devin sessions
 
-`entire-agent-devin` has no release yet. Both build paths need the CLI installed by `setup.sh` and a Go 1.26 or later toolchain. Go 1.21 or later can download that toolchain automatically. The pinned download enables this with `GOTOOLCHAIN=auto`. Local builds use your Go settings. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org.
-
-**Git checkout or GitHub plugin.** The skills repository omits the recorder source. This command fetches the exact `CAPTURE_COMMIT` from `entireio/external-agents` on github.com. If that revision is unavailable, use a trusted source copy as described below. Do not substitute the latest branch.
+This downloads the latest release of `entire-agent-devin`. It needs the CLI installed by `setup.sh`.
 
 ```bash
 entire devin install-capture
 ```
+
+**Until the first release**, the command builds the agent from the commit in `CAPTURE_COMMIT` of `setup.sh`, which needs Go 1.26 or later. Go 1.21 or later can download that toolchain automatically. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org. If the commit is unavailable, use a trusted source copy as described below. Do not substitute the latest branch. Cloud sessions without a blueprint get the agent only from a release.
 
 **Standalone preview ZIP.** The separately assembled `Entire-Devin-Plugin.zip` includes the recorder. From its extracted root, use the bundled module with a writable installation prefix you own.
 
@@ -79,11 +81,11 @@ maintenance:
 
 It can save prompts, replies and tool output. Local sessions can also include Devin's thinking. Entire removes the secrets that it recognizes, but it can miss some. A `git push` also pushes these checkpoints, unless you [keep them local](https://docs.entire.com/guides/checkpoints/keep-checkpoints-local).
 
-The agent keeps working files in the clone's `.git/entire-devin`, in some cases until the work is committed. They can hold secrets, and `entire disable --uninstall` can leave them. In that clone, `entire devin uninstall --delete-records` deletes them for all its worktrees, with any turns that are not committed yet. It can't find your other clones, so it prints the command to run there.
+Until the work is committed, the agent keeps working files in `.entire/tmp/devin`, which Git ignores. They can hold secrets. `entire disable --uninstall` deletes them with the rest of `.entire`.
 
 Keep one opted-in clone per cloud workspace when repositories have different audiences. Cloud hooks can run in `~/repos` without identifying a repository. The CLI forwards those events to each enabled clone that permits external agents. If Devin commits in multiple such clones, their checkpoints can share prompts and tool output.
 
-`entire devin check` reports a failure in the last capture. Real Devin CLI sessions have been captured on Linux and macOS with development builds. A commit in the first tool call can lack the model name.
+Real Devin CLI sessions have been captured on Linux and macOS with development builds. A commit in the middle of a turn can lack the model name.
 
 To save a cloud session on Entire, Devin's service account needs the `writer` role. Cloud hooks report tool calls and results. The final reply is available when Devin supplies it. They can omit the first prompt and leave out Devin's thinking, the model and token counts. When Devin omits the first prompt, recording before the first shell command lets Entire link a commit made by that command. This requires both the plugin's `PreToolUse` hook and a recorder that handles it. That case has been checked with simulated cloud events and real Git commits.
 
@@ -95,7 +97,7 @@ It needs `/usr/bin/python3` and Devin's plugin root. This path has been checked
 with simulated events, the released CLI and real commits. Keep one enabled
 clone per session. The selector applies to hooks started above a clone.
 
-Unscoped Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065) and [capture changes](https://entire.com/gh/entireio/external-agents/-/trails/3719/changes/15). After updating both pins, verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
+Unscoped Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065), which is in CLI releases after 0.14.1. Verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
 
 ## Install from local builds
 
@@ -160,16 +162,9 @@ An admin also sets these two. They protect against mistakes:
 
 Taking Entire out of a repository needs the tools, so do that first:
 
-1. In each repository, exit Devin and commit your work. The next steps can delete the record of a session whose work isn't committed.
-2. If you installed the capture agent, run `entire agent remove devin` there. If it refuses, some work isn't saved yet. Don't go on. Its message names the sessions and says how to save the work. It doesn't warn about work older than a day, or about an ended session that changed no files, so don't skip step 1.
-3. Run `entire disable --uninstall` there.
-4. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire.
-
-Keep this order. `entire disable --uninstall` removes the Git hooks even if work isn't saved yet, and after that a commit no longer saves it. If a session of the last day changed files that aren't committed, it ends with an error that names the session. Running it again doesn't save the work. Do this within a day instead:
-
-1. Run `entire enable --agent devin` and commit your work.
-2. Run `entire session attach <session id> --agent devin`. It shows what it will do and asks first. If you haven't pushed your last commit, it adds a line to it, so the commit gets a new hash. If you no longer have the ID, run `devin list --format csv` in the folder where you started Devin. The `id` column has it.
-3. Go on with step 2 of the list above.
+1. In each repository, exit Devin and commit your work. The next step deletes the record of a session whose work isn't committed.
+2. Run `entire disable --uninstall` there. In another worktree of the repository, delete `.entire` yourself if it is still there.
+3. In one of those repositories, run `entire devin uninstall`. It removes nothing while that repository still uses Entire, and it names the folders that still hold copies of sessions.
 
 These steps also delete settings and hooks that your team committed to the repository. If your team still uses Entire, don't commit that deletion.
 
@@ -177,7 +172,7 @@ To leave Entire's hooks and settings in your repositories, add `--leave-reposito
 
 ## How it installs
 
-- It checks each download against a checksum in the script, and stops if one differs.
+- It checks each download, and stops if a checksum differs. For Graph and Brain the checksums are in the script. For the CLI and the capture agent they come from the release itself. That finds a damaged download, but not a release that someone else took over.
 - It refuses a directory that any user can write to. It allows one that a group can write to, which is how some systems set up `/usr/local`.
 - Files go in `/usr/local/lib/entire-devin`, with links in `/usr/local/bin`. Without permission to write there, it uses `~/.local`. Set `ENTIRE_DEVIN_PREFIX` to choose another directory.
 - With `--service-account`, the `entire` and `git-remote-entire` links run this script, which gets a token and starts the real program.
@@ -185,7 +180,9 @@ To leave Entire's hooks and settings in your repositories, add `--leave-reposito
 
 ## Change a version
 
-1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`. For the capture agent, update `CAPTURE_COMMIT`.
+The CLI and the capture agent follow their latest release. For Graph and Brain:
+
+1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`.
 2. Run `./setup_test.sh`. It downloads the real releases and needs Go.
 3. Before distributing the blueprint, pin a full commit on `main` containing the exact reviewed `setup.sh` and its SHA-256 in `blueprint.yaml`. Confirm the raw URL works and the recorder pin is also reachable. Keep both checks even if the review commits were squashed.
 4. Run `bash setup_test.sh test_blueprint_pins_this_script test_blueprint_stops_on_a_tampered_script` from this directory with the pinned commit available locally. Then verify a fresh Cloud build.

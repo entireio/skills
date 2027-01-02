@@ -4,7 +4,7 @@
 // skipped without them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -37,7 +37,7 @@ const options = (dir, env = {}, cwd = 'project') => ({
   cwd: path.join(dir, cwd),
   env: {
     HOME: dir, PATH: `${dir}/bin:/usr/local/bin:/usr/bin:/bin`, CLAUDE_PLUGIN_ROOT: root,
-    PLUGIN_DATA: path.join(dir, 'data'), DEVIN_PROJECT_DIR: path.join(dir, 'project'), ...env,
+    PLUGIN_DATA: path.join(dir, 'data'), ENTIRE_PLUGIN_AUTO_INSTALL: 'off', DEVIN_PROJECT_DIR: path.join(dir, 'project'), ...env,
   },
 });
 
@@ -78,7 +78,7 @@ test('every session event is passed on, silently, whatever Entire does', (t) => 
     const [{ matcher, hooks }] = events[name];
     assert.equal(matcher, name === 'PreToolUse' ? '^exec$' : '');
     assert.equal(hooks.length, 1);
-    assert.equal(hooks[0].timeout, 30);
+    assert.equal(hooks[0].timeout, name === 'SessionStart' ? 180 : 30);
     for (const end of ['exit 0', 'exit 2', 'kill -SEGV $$']) {
       const dir = setup(t, `echo "$@" > "$HOME/args"; cat > "$HOME/stdin"; echo out; echo err >&2; ${end}`);
       const start = (env) => {
@@ -444,6 +444,37 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   silent(run(dir, elsewhere, { ...inherited, DEVIN_PROJECT_DIR: path.join(dir, 'elsewhere') }));
   const failure = exec({ success: true, output: 'charges retry failed: the gateway is not idempotent\n\nExit code: 1', error: null }, 'python src/pay.py');
   assert.match(run(dir, { ...failure, session_id: 's2' }, inherited).context.additionalContext, /Never retry charges/);
+});
+
+test('a cloud session installs the tools that are missing, and nothing else does', (t) => {
+  const dir = setup(t);
+  const plugin = path.join(dir, 'plugin');
+  mkdirSync(path.join(plugin, 'devin/hooks'), { recursive: true });
+  mkdirSync(path.join(plugin, 'devin/setup'));
+  copyFileSync(path.join(root, 'devin/hooks/install-tools.sh'), path.join(plugin, 'devin/hooks/install-tools.sh'));
+  writeFileSync(path.join(plugin, 'devin/setup/setup.sh'), `echo "$*" >> "$HOME/setup"
+    [ "$1" != install ] || { printf '#!/bin/sh\\necho "$@" > "$HOME/captured"; cat >> "$HOME/captured"\\n' > "$HOME/bin/entire"; chmod +x "$HOME/bin/entire"; }`);
+  const cloud = JSON.stringify({ session_id: 'devin-' + 'a'.repeat(32), source: 'startup' });
+  const start = (input, env = {}) => {
+    const PATH = `${dir}/bin:/usr/bin:/bin`;
+    const result = spawnSync('/bin/sh', ['-c', events.SessionStart[0].hooks[0].command], {
+      ...options(dir, { PATH, CLAUDE_PLUGIN_ROOT: plugin, ENTIRE_PLUGIN_AUTO_INSTALL: undefined, ...env }), input, encoding: 'utf8',
+    });
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
+    const ran = path.join(dir, 'setup');
+    const calls = existsSync(ran) ? readFileSync(ran, 'utf8').trim().split('\n') : [];
+    rmSync(ran, { force: true });
+    return calls;
+  };
+  assert.deepEqual(start('{"session_id":"snowy-day"}'), []);
+  assert.deepEqual(start('{"session_id":"snowy-day","cwd":"devin-' + 'a'.repeat(32) + '"}'), []);
+  assert.deepEqual(start(cloud, { ENTIRE_PLUGIN_AUTO_INSTALL: 'off' }), []);
+  // The session that installs the CLI is recorded from its first event.
+  assert.deepEqual(start(cloud), ['install --cli-only', 'install-capture --release-only']);
+  assert.equal(readFileSync(path.join(dir, 'captured'), 'utf8'), `hooks devin session-start\n${cloud}`);
+  assert.deepEqual(start(cloud), ['install-capture --release-only']);
+  fake(path.join(dir, 'bin'), 'exit 0', 'entire-agent-devin');
+  assert.deepEqual(start(cloud), []);
 });
 
 test('Cloud routing sends events only to the selected clone', (t) => {
