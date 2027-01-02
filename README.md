@@ -346,7 +346,9 @@ extracted plugin directory containing `.devin-plugin/plugin.json`.
 devin plugins install --local .
 ```
 
-Both options add the shared skills, Devin commands, rules and hooks.
+Both options install the shared skills, Devin commands and two rules. The
+plugin runs a hook after every tool call. It records sessions in repositories
+where you enable capture and can show reminders from Entire Brain.
 See [Entire for Devin](devin/README.md) for cloud setup, capture and tested versions.
 
 </details>

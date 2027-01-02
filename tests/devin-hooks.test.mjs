@@ -71,6 +71,17 @@ const VERBS = {
   Stop: 'stop', SessionEnd: 'session-end',
 };
 
+// The shell must filter PATH before it starts any external helper, including
+// when the plugin root is unavailable. Keep that bootstrap identical.
+test('every capture hook uses the same PATH filter', () => {
+  const guard = (name) => {
+    const [prefix, body] = events[name][0].hooks[0].command.split('; { ', 2);
+    assert.ok(body && prefix.includes('PATH='), name);
+    return prefix;
+  };
+  for (const name of Object.keys(VERBS)) assert.equal(guard(name), guard('SessionStart'), name);
+});
+
 test('every session event is passed on, silently, whatever Entire does', (t) => {
   assert.deepEqual(Object.keys(events), Object.keys(VERBS));
   const event = JSON.stringify({ session_id: 's1', prompt: '$(touch "$HOME/ran")' });
