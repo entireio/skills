@@ -17,8 +17,9 @@ The manifest is [`.devin-plugin/plugin.json`](../.devin-plugin/plugin.json).
 Most skills run the [Entire CLI](https://docs.entire.com/installation), so
 install version 0.14.1 or later on the machine Devin works on. Older versions
 can't turn auto-merge off when Devin creates a trail. [`setup/`](setup) installs
-the latest CLI, Graph and Brain, and checks the setup. In a cloud session that has
-no CLI or recorder, the plugin installs them when the session starts.
+the latest CLI, Graph and Brain, and checks the setup. Cloud sessions install a
+missing CLI from the reviewed pin. Use the blueprint or run the capture installer
+for the recorder until its first release is pinned.
 
 ## Install
 
@@ -242,6 +243,7 @@ Recheck the released binaries and default-branch installation before rollout.
 | Brain reminders | Checked with Brain 0.7.0 and events written from the [hook docs](https://docs.devin.ai/cli/extensibility/hooks/lifecycle-hooks). In real sessions, a memory reached Devin right after it read the file. In one task, making charges retry, Devin warned about double charges in 3 of 3 runs with the reminder and in 0 of 3 without it. It made the edit each time: a reminder prevents nothing. Unproven: how Devin reports a failed command |
 | Graph's first-prompt context | Checked with Graph 0.6.0 and an event in the format Devin CLI sends. Unproven in Devin |
 | Devin Cloud | The personal upload ran above one enabled Linux clone without repository-level Devin hooks. A private hosted checkpoint contained the prompt once. A follow-up run with CLI `f2da2313` and recorder `092a564` kept identical prompt bytes before and after a message-only amend. Cloud supplied hook events only, so Entire marked the transcript incomplete. |
+| Cloud tool capture | A separate Cloud run using CLI `f2da2313` saved the prompt, 18 tool calls and results, and both Devin messages. The transcript fetched after an explicit checkpoint push matched the local copy byte for byte. |
 | Installing the tools when a cloud session starts | Checked with simulated events. Unproven in Devin |
 | Missing first prompt in Cloud | Simulated events and real Git commits verified capture when Devin omitted the prompt event. |
 | Devin Desktop | On macOS, opening the trusted demo folder and choosing **Devin: Log in** in the editor worked. The personal plugin handled status and two local commits without repository-level Devin hooks. Reopening the saved conversation kept the session ID. Each checkpoint had its own prompt in Intent. A keyring warning left sign-in persistence unverified. |

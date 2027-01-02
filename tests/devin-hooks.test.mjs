@@ -452,7 +452,8 @@ test('a cloud session installs the tools that are missing, and nothing else does
   mkdirSync(path.join(plugin, 'devin/hooks'), { recursive: true });
   mkdirSync(path.join(plugin, 'devin/setup'));
   copyFileSync(path.join(root, 'devin/hooks/install-tools.sh'), path.join(plugin, 'devin/hooks/install-tools.sh'));
-  writeFileSync(path.join(plugin, 'devin/setup/setup.sh'), `echo "$*" >> "$HOME/setup"
+  writeFileSync(path.join(plugin, 'devin/setup/setup.sh'), `[ "$ENTIRE_DEVIN_PINNED_INSTALL" = 1 ] || exit 1
+    echo "$*" >> "$HOME/setup"
     [ "$1" != install ] || { printf '#!/bin/sh\\necho "$@" > "$HOME/captured"; cat >> "$HOME/captured"\\n' > "$HOME/bin/entire"; chmod +x "$HOME/bin/entire"; }`);
   const cloud = JSON.stringify({ session_id: 'devin-' + 'a'.repeat(32), source: 'startup' });
   const start = (input, env = {}) => {

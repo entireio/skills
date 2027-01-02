@@ -647,6 +647,26 @@ make_agent_release() {
   agent_release "$1"
 }
 
+test_unattended_installs_use_reviewed_pins() {
+  export ENTIRE_DEVIN_PINNED_INSTALL=1
+  local pin
+  pin=$(sed -n 's/^CLI_PIN=//p' "$HERE/setup.sh")
+  # Even a server that controls the archive and its checksum cannot select
+  # a different binary. There should be no release discovery at all.
+  # shellcheck disable=SC2016 # These variables belong to the curl stub.
+  stub curl 'case "$*" in *latest*|*checksums.txt*) touch "$HOME/unpinned"; exit 1 ;; esac
+    while [ "$1" != -o ]; do shift; done; echo tampered >"$2"'
+  run "$HERE/setup.sh" install --cli-only; rc 1
+  has "$OUT" "does not match the checksum"
+  [ ! -e "$HOME/unpinned" ] || fail "read an untrusted pin"
+  [ ! -e "$PREFIX/bin/entire" ] || fail "installed a changed archive"
+  rm "$T/stub/curl"
+  run "$HERE/setup.sh" install --cli-only; rc 0; has "$OUT" "Installed Entire CLI $pin."
+  make_agent_release v9.0.0
+  run entire-devin install-capture --release-only; rc 1; has "$OUT" "found no release"
+  [ ! -e "$PREFIX/bin/entire-agent-devin" ] || fail "installed an unreviewed recorder"
+}
+
 test_capture_agent_is_downloaded() {
   "$HERE/setup.sh" install --cli-only >/dev/null 2>&1
   local real="$PREFIX/lib/entire-devin/bin/entire-agent-devin"
@@ -1368,7 +1388,7 @@ for name in $(declare -F | sed -n 's/^declare -f \(test_.*\)/\1/p'); do
     export PREFIX="$T/prefix" ENTIRE_DEVIN_PREFIX="$T/prefix"
     export XDG_DATA_HOME="$T/data" ENTIRE_CONFIG_DIR="$T/config" ENTIRE_TELEMETRY_OPTOUT=1 ENTIRE_NO_AUTO_UPDATE=1
     export PATH="$T/stub:$PREFIX/bin:$BASE_PATH"
-    unset ENTIRE_TOKEN ENVRC GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM DEVIN_DIR DEVIN_OIDC_TOKEN_FILE ENTIRE_PLUGIN_DIR
+    unset ENTIRE_DEVIN_PINNED_INSTALL ENTIRE_TOKEN ENVRC GIT_CONFIG_GLOBAL GIT_CONFIG_SYSTEM DEVIN_DIR DEVIN_OIDC_TOKEN_FILE ENTIRE_PLUGIN_DIR
     export HOME="$T/home" TMPDIR="$T/tmp"
     mkdir -p "$PREFIX" "$XDG_DATA_HOME" "$HOME" "$TMPDIR"
     # Even a CLI check can migrate settings in the current repository.

@@ -1,6 +1,6 @@
 # Entire setup for Devin
 
-> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). It installs the latest Entire CLI. Up to CLI 0.14.1, Cloud capture needs the clone directory set as described below. Without it, this version misses events delivered above the repository.
+> **Preview.** The installer has been tested on Linux (x86-64 and ARM64) and macOS (ARM64). In Cloud, use one enabled clone per workspace so the plugin can route tool events even on CLI 0.14.1.
 
 `setup.sh` installs the latest Entire CLI, Graph and Brain at pinned versions, and the agent that records Devin sessions. It checks a setup, and removes it again. It runs on Linux and macOS. The download for Macs with an Intel processor is untested. It does not support Windows.
 
@@ -14,7 +14,7 @@
 
 For Devin Cloud, [`blueprint.yaml`](blueprint.yaml) is a preview template. Its installer URL points to a review commit that could become unavailable after a squash or branch deletion. Check the [pins](#change-a-version) before copying it into your organization blueprint. By default it installs and checks the tools only. [Sign-in](#sign-devin-sessions-in) and [capture](#record-devin-sessions) each require an extra step.
 
-Without a blueprint, [Entire's plugin](../README.md) installs the CLI and the capture agent when a cloud session starts on a machine that has neither. Devin doesn't wait for that, so its first commands can run before the tools are there. A blueprint has them ready. Set `ENTIRE_PLUGIN_AUTO_INSTALL=off` to turn the automatic installation off.
+Without a blueprint, [Entire's plugin](../README.md) installs the pinned CLI if missing at Cloud session start. Use the optional blueprint step or install the recorder manually until there is a pinned recorder release. Devin doesn't wait for that, so its first commands can run before the tools are there. A blueprint has them ready. Set `ENTIRE_PLUGIN_AUTO_INSTALL=off` to turn the automatic installation off.
 
 ## Sign Devin sessions in
 
@@ -61,7 +61,7 @@ This downloads the latest release of `entire-agent-devin`. It needs the CLI inst
 entire devin install-capture
 ```
 
-**Until the first release**, the command builds the agent from the commit in `CAPTURE_COMMIT` of `setup.sh`, which needs Go 1.26 or later. Go 1.21 or later can download that toolchain automatically. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org. If the commit is unavailable, use a trusted source copy as described below. Do not substitute the latest branch. Cloud sessions without a blueprint get the agent only from a release.
+**Until the first release**, the command builds the agent from the commit in `CAPTURE_COMMIT` of `setup.sh`, which needs Go 1.26 or later. Go 1.21 or later can download that toolchain automatically. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org. If the commit is unavailable, use a trusted source copy as described below. Do not substitute the latest branch. The session hook never builds from source.
 
 **Standalone preview ZIP.** The separately assembled `Entire-Devin-Plugin.zip` includes the recorder. From its extracted root, use the bundled module with a writable installation prefix you own.
 
@@ -170,7 +170,7 @@ To leave Entire's hooks and settings in your repositories, add `--leave-reposito
 
 ## How it installs
 
-- It checks each download, and stops if a checksum differs. For Graph and Brain the checksums are in the script. For the CLI and the capture agent they come from the release itself. That finds a damaged download, but not a release that someone else took over.
+- It checks each download, and stops if a checksum differs. Graph and Brain use checksums in the script. The blueprint and session hook set `ENTIRE_DEVIN_PINNED_INSTALL=1` for the reviewed CLI archive and recorder commit. Explicit installs of the latest CLI and recorder use checksums from the release itself. That finds a damaged download, but not a release that someone else took over.
 - It refuses a directory that any user can write to. It allows one that a group can write to, which is how some systems set up `/usr/local`.
 - Files go in `/usr/local/lib/entire-devin`, with links in `/usr/local/bin`. Without permission to write there, it uses `~/.local`. Set `ENTIRE_DEVIN_PREFIX` to choose another directory.
 - With `--service-account`, the `entire` and `git-remote-entire` links run this script, which gets a token and starts the real program.
@@ -178,7 +178,7 @@ To leave Entire's hooks and settings in your repositories, add `--leave-reposito
 
 ## Change a version
 
-The CLI and the capture agent follow their latest release. For Graph and Brain:
+For the Cloud CLI pin, Graph and Brain:
 
 1. In `setup.sh`, update the version and its four checksums from the release's `checksums.txt`.
 2. Run `./setup_test.sh`. It downloads the real releases and needs Go.

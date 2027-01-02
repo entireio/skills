@@ -14,5 +14,6 @@ found=$(command -v entire)
 # A repository must not supply the programs that the setup script runs.
 PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 cd / || exit 0
+export ENTIRE_DEVIN_PINNED_INSTALL=1
 [ -n "$found" ] || bash "$setup" install --cli-only
 bash "$setup" install-capture --release-only

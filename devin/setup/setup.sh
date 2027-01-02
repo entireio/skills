@@ -3,14 +3,14 @@
 # Works with the Bash 3.2 that ships with macOS.
 set -euo pipefail
 
-# The Entire CLI and the capture agent are installed at their latest release, and
-# each download is checked against the checksums.txt of that release. This is the
-# oldest CLI that the plugin works with.
+# Explicit installs follow the latest release. Cloud startup and the blueprint
+# use reviewed pins. Both modes need at least this CLI version.
 CLI_MINIMUM=0.14.1
 
 # Bump these versions and their digests together. The digests come from
 # checksums.txt in each GitHub release. Keeping them here, not fetching them,
 # means a release that is changed later fails to install.
+CLI_PIN=0.14.1
 GRAPH_VERSION=0.6.0
 BRAIN_VERSION=0.7.0
 
@@ -20,6 +20,10 @@ CAPTURE_COMMIT=0d50b7ac2e663cce3262d93fa318ae05274d7eec
 
 digest() {
   case "$1" in
+    cli_linux_amd64) echo c34d70b69a1ac4b4dfbf8122582f4f788b5dd35dda5c2da8b521fb122804eb73 ;;
+    cli_linux_arm64) echo 4942283bcaa6886fec754696786362c1d67b2b376417bc5d9bc96bf76895d407 ;;
+    cli_darwin_amd64) echo 766a189ab8e04fff5c9723b372d5c5f0806bf72e84be75d02ed8e661c9ee0aa0 ;;
+    cli_darwin_arm64) echo fa2508148b53ef7c6639999b9fb39bde593fdcec03792e7cb6887b2a1622c751 ;;
     graph_linux_amd64) echo b1600fdfb6dfbbc1bd0b53ee319c6db87b5af5804206a6f7b1a105f3e97b87ca ;;
     graph_linux_arm64) echo f11f38f2b8625f83f911a177e7667648e01a37e7174b4fc1c36c392469c13c97 ;;
     graph_darwin_amd64) echo cc100d91043a9b3caa67fed827d8388ab81ab7f661bb4f361b1334e39775a8de ;;
@@ -61,6 +65,7 @@ Before install, run a command as "setup.sh <command>". After it:
                                 your repositories. Needed outside a repository
 
 Environment:
+  ENTIRE_DEVIN_PINNED_INSTALL=1  Use reviewed versions for unattended installs.
   ENTIRE_DEVIN_PREFIX  Choose a writable install directory without using sudo.
                        The default is /usr/local, or ~/.local when /usr/local
                        needs a password.
@@ -376,30 +381,37 @@ latest_release() {
   sed -n 's#.*/\(v[0-9][0-9A-Za-z.+-]*\)/checksums\.txt$#\1#p' <<<"$url"
 }
 
-# download_release ORIGIN VERSION FILE: to $TMP. Fails if it cannot be downloaded,
+pinned_install() { [ "${ENTIRE_DEVIN_PINNED_INSTALL:-}" = 1 ]; }
+
+# download_release ORIGIN VERSION FILE [DIGEST]: to $TMP. Fails if it cannot be downloaded,
 # and stops if it is not what the release says.
 download_release() {
-  local file want
+  local file want="${4:-}"
   for file in checksums.txt "$3"; do
+    if [ "$file" = checksums.txt ] && [ -n "$want" ]; then continue; fi
     curl -fsSL --proto '=https' --connect-timeout 10 --speed-limit 1024 --speed-time 30 \
       -o "$TMP/$file" "$(release_url "$1" "$2" "$file")" || return 1
   done
-  want=$(awk -v file="$3" '$2 == file || $2 == "*" file { print $1; exit }' "$TMP/checksums.txt")
+  [ -n "$want" ] || want=$(awk -v file="$3" '$2 == file || $2 == "*" file { print $1; exit }' "$TMP/checksums.txt")
   [ -n "$want" ] && [ "$(sha256 "$TMP/$3")" = "$want" ] ||
     die "$1 served $3 $2, which does not match the checksum of that release. Nothing was installed." \
       "Do not work around this. Report it at https://github.com/entireio/skills/issues"
 }
 
-# Installs the latest CLI, unless it is already there. Without a network, a CLI
+# Install the selected CLI, unless it is already there. Without a network, a CLI
 # that this script installed stays.
 install_cli() {
-  local file="entire_$1.tar.gz" origin version
+  local file="entire_$1.tar.gz" origin version want=""
+  if pinned_install; then
+    want=$(digest "cli_$1")
+    [ -n "$want" ] || die "missing CLI checksum for $1." "Update the setup script."
+  fi
   for origin in https://install.entire.com https://github.com/entireio/cli/releases; do
-    version=$(latest_release "$origin")
+    if pinned_install; then version="v$CLI_PIN"; else version=$(latest_release "$origin"); fi
     if [ -n "$version" ] && cli_is_intact && [ "$(head -n 1 "$LIB/cli.sha256")" = "$version" ]; then
       echo "Entire CLI ${version#v} is already installed."
       return 0
-    elif [ -n "$version" ] && download_release "$origin" "$version" "$file"; then
+    elif [ -n "$version" ] && download_release "$origin" "$version" "$file" "$want"; then
       tar -xzf "$TMP/$file" -C "$TMP" entire git-remote-entire
       install_file "$TMP/entire" entire
       install_file "$TMP/git-remote-entire" git-remote-entire
@@ -673,7 +685,9 @@ cmd_install_capture() {
   trap 'rm -rf "$TMP"' EXIT
   release=""
   file="entire-agent-devin_$(platform).tar.gz"
-  if [ -z "$local_source" ]; then release=$(latest_release "$origin"); fi
+  # No reviewed release yet. In unattended mode only the blueprint can
+  # build CAPTURE_COMMIT. The session hook passes --release-only and skips it.
+  if [ -z "$local_source" ] && ! pinned_install; then release=$(latest_release "$origin"); fi
   if [ -n "$local_source" ]; then
     [ -z "$SUDO" ] || die "local builds need a writable prefix." "Choose a prefix that you own."
     # Rebuild when explicitly requested, using the caller's Go cache offline.
