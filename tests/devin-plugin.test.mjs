@@ -49,7 +49,7 @@ const skillFile = (name) => manifest.skills.map((dir) => path.join(root, dir, na
 test('the CLI commands exist for Devin only, and only the user can start them', () => {
   const shared = readdirSync(path.join(root, 'skills'));
   const names = readdirSync(path.join(root, 'devin/skills'));
-  assert.deepEqual(names.sort(), ['enable', 'entire-cli', 'help', 'login', 'logout', 'setup', 'status', 'stream']);
+  assert.deepEqual(names.sort(), ['enable', 'entire-cli', 'help', 'login', 'logout', 'setup', 'status']);
   for (const name of names) {
     assert.ok(!shared.includes(name), name);
     assert.ok(read('devin/README.md').includes(`\`/entire:${name}`), name);
@@ -62,6 +62,8 @@ test('login runs in the background, never prints a token and never logs out', ()
   const skill = flat(read('devin/skills/login/SKILL.md'));
   for (const text of [
     'nohup entire login --device >"$log" 2>&1 </dev/null &',
+    'put `ENTIRE_TOKEN_STORE=file` immediately before `nohup`',
+    'ENTIRE_TOKEN_STORE=file entire auth status --json',
     'Stop there and wait for their answer.',
     'Never print a token, and never run `entire auth token`.',
     'give them the command to run',
@@ -71,7 +73,7 @@ test('login runs in the background, never prints a token and never logs out', ()
 test('the commands carry permissions for what matters most', () => {
   for (const [name, kind, command] of [
     ['logout', 'ask', 'entire logout'], ['logout', 'deny', 'entire logout --everywhere'],
-    ['stream', 'deny', 'entire stream attach'], ['enable', 'deny', 'entire enable --global'],
+    ['enable', 'deny', 'entire enable --global'],
     ['login', 'deny', 'entire auth token'], ['setup', 'ask', 'bash'],
   ]) {
     const front = read(`devin/skills/${name}/SKILL.md`).split('\n---\n')[0];
@@ -99,14 +101,42 @@ test('logout asks first, and enable and setup stay in their limits', () => {
   assert.ok(existsSync(path.join(root, 'devin/setup/setup.sh')));
 });
 
-test('stream gives the command to the user and says who can watch', () => {
-  const skill = flat(read('devin/skills/stream/SKILL.md'));
-  for (const text of [
-    'You prepare that command. Don\'t run it',
-    'Never run or suggest `entire stream attach`.',
-    'People with write access to the repository on Entire can watch it live.',
-    'Use the `id` only if it is made of letters, digits, `-` and `_`.',
-  ]) assert.ok(skill.includes(text), text);
+test('the GitHub install is conditional and the preview can be installed locally', () => {
+  const section = read('README.md').split('<summary>Devin (preview)</summary>')[1].split('</details>')[0];
+  assert.match(flat(section), /default branch contains `\.devin-plugin\/plugin\.json`.*devin plugins install entireio\/skills/);
+  assert.match(flat(section), /local preview.*devin plugins install --local \./);
+});
+
+test('setup distinguishes the ZIP module from the Git install and the separate kit', () => {
+  const skill = flat(read('devin/skills/setup/SKILL.md'));
+  const guide = flat(read('devin/setup/README.md'));
+  for (const text of [skill, guide]) {
+    assert.match(text, /Go 1\.26 or later/);
+    assert.match(text, /Go 1\.21 or later can download/);
+  }
+  assert.match(skill, /preview ZIP.*devin\/recorder\/go\.mod.*devin\/recorder\/cmd\/entire-agent-devin.*install-capture --source '<plugin folder>\/devin\/recorder'/);
+  assert.match(skill, /Git installations.*setup\.sh' install-capture ```/);
+  assert.match(guide, /Entire-Devin-Plugin\.zip.*--source "\$PWD\/devin\/recorder"/);
+  assert.ok(guide.includes('--source "$PWD/external-agents/agents/entire-agent-devin"'));
+  assert.match(guide, /Entire-for-Devin\.zip.*--source "\$PWD\/src\/agents\/entire-agent-devin"/);
+});
+
+test('setup keeps the CLI and both recorder builds in one user-writable prefix across shells', () => {
+  const setup = read('devin/skills/setup/SKILL.md');
+  const commands = [...setup.matchAll(/```bash\n([\s\S]*?)```/g)].map((block) => block[1].trim());
+  const install = `ENTIRE_DEVIN_PREFIX="$HOME/.local" bash '<plugin folder>/devin/setup/setup.sh'`;
+  assert.deepEqual(commands, [
+    `${install} install`,
+    `${install} install-capture --source '<plugin folder>/devin/recorder'`,
+    `${install} install-capture`,
+  ]);
+});
+
+test('the released plugin does not offer streaming until Devin is supported', () => {
+  assert.equal(skillFile('stream'), undefined);
+  for (const file of ['devin/README.md', 'devin/skills/help/SKILL.md', 'devin/skills/entire-cli/SKILL.md']) {
+    assert.doesNotMatch(read(file), /\/entire:stream/);
+  }
 });
 
 test('Devin is told never to approve or merge a trail unasked, and the README promises no lock', () => {
@@ -259,6 +289,8 @@ test('the table of commands loads only when it is relevant, and names skills tha
 
 test('the trails skill leaves the merge to a person', () => {
   const skill = read('skills/trails/SKILL.md');
+  assert.doesNotMatch(skill, /sandbox_permissions|require_escalated/);
+  assert.match(flat(skill), /"Keychain is not accessible" and "network is not allowed"/);
   const commands = [...skill.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap((block) => block[1].trim().split('\n'));
   assert.ok(commands.length > 5);
   for (const command of commands) {

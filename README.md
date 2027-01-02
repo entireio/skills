@@ -330,12 +330,26 @@ Copilot auto-discovers skills from `.copilot/skills/`.
 <details>
 <summary>Devin (preview)</summary>
 
+When the default branch contains `.devin-plugin/plugin.json`, install from GitHub
+for your Devin account. Skip installation if `devin plugins list` already shows
+Entire.
+
 ```bash
+devin auth login
 devin plugins install entireio/skills
 ```
 
-This adds the skills and a short rule about when to use Entire. So far it has been tried only in a few signed-in Devin CLI sessions on Linux. See
-[devin/README.md](devin/README.md) for settings and limits.
+For a local preview, choose this command instead. Run it in the checkout or
+extracted plugin directory containing `.devin-plugin/plugin.json`.
+
+```bash
+devin plugins install --local .
+```
+
+Both options install the shared skills, Devin commands and two rules. The
+plugin runs a hook after every tool call. It records sessions in repositories
+where you enable capture and can show reminders from Entire Brain.
+See [Entire for Devin](devin/README.md) for cloud setup, capture and tested versions.
 
 </details>
 

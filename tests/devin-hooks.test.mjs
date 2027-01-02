@@ -4,8 +4,8 @@
 // skipped without them.
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +37,7 @@ const options = (dir, env = {}, cwd = 'project') => ({
   cwd: path.join(dir, cwd),
   env: {
     HOME: dir, PATH: `${dir}/bin:/usr/local/bin:/usr/bin:/bin`, CLAUDE_PLUGIN_ROOT: root,
-    PLUGIN_DATA: path.join(dir, 'data'), DEVIN_PROJECT_DIR: path.join(dir, 'project'), ...env,
+    PLUGIN_DATA: path.join(dir, 'data'), ENTIRE_PLUGIN_AUTO_INSTALL: 'off', DEVIN_PROJECT_DIR: path.join(dir, 'project'), ...env,
   },
 });
 
@@ -66,18 +66,30 @@ const exec = (response, command = 'make test') => ({
 });
 
 const VERBS = {
-  SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit', PostToolUse: 'post-tool-use',
+  SessionStart: 'session-start', UserPromptSubmit: 'user-prompt-submit',
+  PreToolUse: 'pre-tool-use', PostToolUse: 'post-tool-use',
   Stop: 'stop', SessionEnd: 'session-end',
 };
+
+// The shell must filter PATH before it starts any external helper, including
+// when the plugin root is unavailable. Keep that bootstrap identical.
+test('every capture hook uses the same PATH filter', () => {
+  const guard = (name) => {
+    const [prefix, body] = events[name][0].hooks[0].command.split('; { ', 2);
+    assert.ok(body && prefix.includes('PATH='), name);
+    return prefix;
+  };
+  for (const name of Object.keys(VERBS)) assert.equal(guard(name), guard('SessionStart'), name);
+});
 
 test('every session event is passed on, silently, whatever Entire does', (t) => {
   assert.deepEqual(Object.keys(events), Object.keys(VERBS));
   const event = JSON.stringify({ session_id: 's1', prompt: '$(touch "$HOME/ran")' });
   for (const [name, verb] of Object.entries(VERBS)) {
     const [{ matcher, hooks }] = events[name];
-    assert.equal(matcher, '');
+    assert.equal(matcher, name === 'PreToolUse' ? '^exec$' : '');
     assert.equal(hooks.length, 1);
-    assert.equal(hooks[0].timeout, 30);
+    assert.equal(hooks[0].timeout, name === 'SessionStart' ? 180 : 30);
     for (const end of ['exit 0', 'exit 2', 'kill -SEGV $$']) {
       const dir = setup(t, `echo "$@" > "$HOME/args"; cat > "$HOME/stdin"; echo out; echo err >&2; ${end}`);
       const start = (env) => {
@@ -111,6 +123,7 @@ test('a crash shows nothing in bash either', { skip: !bash && 'bash is not insta
 });
 
 test('Brain reminders use one event, with an anchored matcher and a timeout', () => {
+  assert.equal(events.PreToolUse.length, 1);
   assert.equal(events.PostToolUse.length, 2);
   assert.match(capture.hooks[0].command, /entire hooks devin/);
   assert.equal(group.matcher, '^(read|edit|write|exec)$');
@@ -268,6 +281,20 @@ test('silent on input it does not expect', (t) => {
   ]) silent(run(dir, event));
 });
 
+test('Brain uses PLUGIN_ROOT first and never loads a relative plugin path', (t) => {
+  const dir = setup(t, `printf %s '${facts(GOTCHA)}'`);
+  const plugin = path.join(dir, 'plugin with spaces');
+  symlinkSync(root, plugin);
+  const relative = path.join(dir, 'project/fake/devin/hooks');
+  mkdirSync(relative, { recursive: true });
+  writeFileSync(path.join(relative, 'brain-reminders.py'), 'open("ran", "w")');
+  for (const env of [{ PLUGIN_ROOT: 'fake' }, { PLUGIN_ROOT: '' }, { PLUGIN_ROOT: '/nonexistent' },
+    { CLAUDE_PLUGIN_ROOT: 'fake' }, { CLAUDE_PLUGIN_ROOT: undefined }]) silent(run(dir, read(), env));
+  assert.ok(!existsSync(path.join(dir, 'project/ran')));
+  assert.ok(run(dir, read(), { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: '/nonexistent' }).context);
+  assert.ok(run(dir, read('s2'), { PLUGIN_ROOT: plugin, CLAUDE_PLUGIN_ROOT: undefined }).context);
+});
+
 test('a missing hook script does not block Devin', (t) => {
   // python3 exits 2 when it can't open a script, and Devin reads 2 as "block".
   silent(run(setup(t), read(), { CLAUDE_PLUGIN_ROOT: '/nonexistent' }));
@@ -401,7 +428,13 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   const dir = setup(t);
   const project = path.join(dir, 'project');
   rmSync(path.join(project, '.git'), { recursive: true });
-  const env = { ...process.env, HOME: dir, ENTIRE_BRAIN_NO_EGRESS: '1', ENTIRE_PLUGIN_DIR: '' };
+  // Find the installed binary before changing HOME. Keep Brain's data in the test directory.
+  const data = process.env.XDG_DATA_HOME || path.join(homedir(), '.local', 'share');
+  const plugins = process.env.ENTIRE_PLUGIN_DIR || path.join(data, 'entire', 'plugins');
+  const env = {
+    ...process.env, HOME: dir, ENTIRE_BRAIN_NO_EGRESS: '1', ENTIRE_PLUGIN_DIR: path.join(dir, 'plugins'),
+    PATH: `${path.join(plugins, 'bin')}:${process.env.PATH}`,
+  };
   const real = spawnSync('sh', ['-c', 'command -v entire'], { encoding: 'utf8' }).stdout.trim();
   const ran = (command, args) => {
     const result = spawnSync(command, args, { cwd: project, env, encoding: 'utf8' });
@@ -413,7 +446,7 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   ran('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qm', 'x']);
   ran('entire', ['brain', 'remember', 'Never retry charges in src/pay.py: the gateway is not idempotent',
     '--path', 'constraints.payments.retry', '--kind', 'gotcha', '--json']);
-  const inherited = { ...process.env, HOME: dir, PATH: `${path.dirname(real)}:${process.env.PATH}` };
+  const inherited = { ...env, PATH: `${path.dirname(real)}:${env.PATH}` };
   assert.match(run(dir, read(), inherited).context.additionalContext, /Never retry charges/);
   // The same file, read while Devin works in another repository.
   const elsewhere = { ...read('s3'), tool_input: { file_path: path.join(project, 'src/pay.py') } };
@@ -422,4 +455,112 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   silent(run(dir, elsewhere, { ...inherited, DEVIN_PROJECT_DIR: path.join(dir, 'elsewhere') }));
   const failure = exec({ success: true, output: 'charges retry failed: the gateway is not idempotent\n\nExit code: 1', error: null }, 'python src/pay.py');
   assert.match(run(dir, { ...failure, session_id: 's2' }, inherited).context.additionalContext, /Never retry charges/);
+});
+
+test('only Cloud installs a missing CLI and skips unpinned recorder releases', (t) => {
+  const dir = setup(t);
+  const plugin = path.join(dir, 'plugin');
+  mkdirSync(path.join(plugin, 'devin/hooks'), { recursive: true });
+  mkdirSync(path.join(plugin, 'devin/setup'));
+  copyFileSync(path.join(root, 'devin/hooks/install-tools.sh'), path.join(plugin, 'devin/hooks/install-tools.sh'));
+  writeFileSync(path.join(plugin, 'devin/setup/setup.sh'), `[ "$ENTIRE_DEVIN_PINNED_INSTALL" = 1 ] || exit 1
+    echo "$*" >> "$HOME/setup"
+    [ "$1" != install ] || { printf '#!/bin/sh\\necho "$@" > "$HOME/captured"; cat >> "$HOME/captured"\\n' > "$HOME/bin/entire"; chmod +x "$HOME/bin/entire"; }`);
+  const cloud = JSON.stringify({ session_id: 'devin-' + 'a'.repeat(32), source: 'startup' });
+  const start = (input, env = {}) => {
+    const PATH = `${dir}/bin:/usr/bin:/bin`;
+    const result = spawnSync('/bin/sh', ['-c', events.SessionStart[0].hooks[0].command], {
+      ...options(dir, { PATH, CLAUDE_PLUGIN_ROOT: plugin, ENTIRE_PLUGIN_AUTO_INSTALL: undefined, ...env }), input, encoding: 'utf8',
+    });
+    assert.deepEqual([result.status, result.stdout, result.stderr], [0, '', '']);
+    const ran = path.join(dir, 'setup');
+    const calls = existsSync(ran) ? readFileSync(ran, 'utf8').trim().split('\n') : [];
+    rmSync(ran, { force: true });
+    return calls;
+  };
+  assert.deepEqual(start('{"session_id":"snowy-day"}'), []);
+  assert.deepEqual(start('{"session_id":"snowy-day","cwd":"devin-' + 'a'.repeat(32) + '"}'), []);
+  assert.deepEqual(start(cloud, { ENTIRE_PLUGIN_AUTO_INSTALL: 'off' }), []);
+  // The session that installs the CLI is recorded from its first event.
+  assert.deepEqual(start(cloud), ['install --cli-only']);
+  assert.equal(readFileSync(path.join(dir, 'captured'), 'utf8'), `hooks devin session-start\n${cloud}`);
+  assert.deepEqual(start(cloud), []);
+  fake(path.join(dir, 'bin'), 'exit 0', 'entire-agent-devin');
+  assert.deepEqual(start(cloud), []);
+});
+
+test('Cloud routing sends events only to the selected clone', (t) => {
+  const dir = setup(t, 'printf "%s|%s|%s|" "$PWD" "$*" "$GIT_DIR" > "$HOME/where"; cat >> "$HOME/where"');
+  const parent = path.join(dir, 'repos');
+  const repo = path.join(parent, 'my repo');
+  mkdirSync(path.join(repo, '.git'), { recursive: true });
+  mkdirSync(path.join(repo, '.entire'));
+  const local = path.join(repo, '.entire/settings.local.json');
+  writeFileSync(local, '{"external_agents":true}');
+  fake(path.join(parent, 'sibling', 'bin'), 'touch "$HOME/untrusted"');
+  symlinkSync(repo, path.join(parent, 'alias'));
+  const cloud = JSON.stringify({ session_id: 'devin-' + 'a'.repeat(32), prompt: '$(touch "$HOME/ran")' });
+  const where = path.join(dir, 'where');
+  function fire(event, name, input = cloud, env = {}) {
+    const result = spawnSync('/bin/sh', ['-c', events[event][0].hooks[0].command], {
+      ...options(dir, {
+        DEVIN_PROJECT_DIR: parent, ENTIRE_DEVIN_CLOUD_REPO: name, GIT_DIR: '/unrelated',
+        PATH: `${parent}/sibling/bin:${dir}/bin:/usr/bin:/bin`, ...env,
+      }, 'repos'), input, encoding: 'utf8',
+    });
+    assert.deepEqual([result.status, result.stderr, result.stdout], [0, '', '']);
+    assert.ok(!existsSync(path.join(dir, 'untrusted')));
+    assert.ok(!existsSync(path.join(dir, 'ran')));
+  }
+  for (const [event, verb] of Object.entries(VERBS)) {
+    for (const env of [{}, { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: undefined },
+      { PLUGIN_ROOT: root, CLAUDE_PLUGIN_ROOT: '/nonexistent' }]) {
+      fire(event, 'my repo', cloud, env);
+      assert.equal(readFileSync(where, 'utf8'), `${repo}|hooks devin ${verb}||${cloud}`);
+      rmSync(where);
+    }
+  }
+  for (const name of ['', '.', '..', './my repo', '../repos/my repo', 'alias', 'MY REPO', 'missing']) fire('Stop', name);
+  for (const input of ['{', 'null', '{}', '{"session_id":"snowy-day"}']) fire('Stop', 'my repo', input);
+  const relative = path.join(parent, 'fake/devin/hooks');
+  mkdirSync(relative, { recursive: true });
+  writeFileSync(path.join(relative, 'cloud-capture.py'), 'open("../ran", "w")');
+  for (const env of [{ PLUGIN_ROOT: 'fake' }, { PLUGIN_ROOT: '' }, { PLUGIN_ROOT: '/nonexistent' },
+    { CLAUDE_PLUGIN_ROOT: 'fake' }, { CLAUDE_PLUGIN_ROOT: '' }]) fire('Stop', 'my repo', cloud, env);
+  writeFileSync(local, '{"external_agents":false}');
+  fire('Stop', 'my repo');
+  rmSync(local);
+  fire('Stop', 'my repo');
+  assert.ok(!existsSync(where));
+
+  // Entire takes the first process above it that is not a shell as the session's owner,
+  // and ends the session when that exits. It must not be our script.
+  writeFileSync(local, '{"external_agents":true}');
+  fake(path.join(dir, 'bin'), 'ps -o comm= -p "$PPID" > "$HOME/parent"');
+  for (const event of Object.keys(VERBS)) {
+    fire(event, 'my repo');
+    assert.match(readFileSync(path.join(dir, 'parent'), 'utf8').trim(), /(^|\/)(ba|da|z)?sh$/, event);
+    rmSync(path.join(dir, 'parent'));
+  }
+  rmSync(local);
+  fake(path.join(dir, 'bin'), 'printf "%s|%s|%s|" "$PWD" "$*" "$GIT_DIR" > "$HOME/where"; cat >> "$HOME/where"');
+
+  // Devin's cloud does not pass the setting to hooks. One clone that opted in is enough.
+  const ranIn = (event, input = cloud, env = {}) => {
+    fire(event, undefined, input, { PATH: `${dir}/bin:/usr/bin:/bin`, ...env });
+    const ran = existsSync(where) ? readFileSync(where, 'utf8').split('|')[0] : '';
+    rmSync(where, { force: true });
+    return ran;
+  };
+  const other = path.join(parent, 'other');
+  mkdirSync(path.join(other, '.git'), { recursive: true });
+  mkdirSync(path.join(other, '.entire'));
+  assert.equal(ranIn('Stop'), parent); // none opted in, so the CLI decides
+  writeFileSync(local, '{"external_agents":true}');
+  for (const event of Object.keys(VERBS)) assert.equal(ranIn(event), repo, event);
+  for (const PLUGIN_ROOT of ['fake', '']) assert.equal(ranIn('Stop', cloud, { PLUGIN_ROOT }), parent);
+  assert.equal(ranIn('Stop', '{"session_id":"snowy-day"}'), parent);
+  writeFileSync(path.join(other, '.entire/settings.local.json'), '{"external_agents":true}');
+  assert.equal(ranIn('Stop'), parent); // two opted in
+  assert.ok(!existsSync(path.join(parent, 'ran')));
 });

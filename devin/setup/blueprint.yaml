@@ -1,4 +1,5 @@
-# DRAFT, UNPROVEN. Written from Devin's documentation and not yet run in Devin.
+# Preview. Cloud capture was tested with development builds.
+# Sign-in and capture are opt-in. See the setup README before enabling either.
 # https://docs.devin.ai/onboard-devin/environment/blueprint-reference
 #
 # Paste this into your organization blueprint: Settings > Environment >
@@ -6,8 +7,8 @@
 # writes to disk in the snapshot that every session starts from.
 #
 # If a network policy applies, allow install.entire.com, github.com, and
-# *.githubusercontent.com. The capture step also needs proxy.golang.org,
-# storage.googleapis.com, and sum.golang.org.
+# *.githubusercontent.com. Until the capture agent has a release, its step also
+# needs Go, and proxy.golang.org, storage.googleapis.com, and sum.golang.org.
 #
 # The tools go in /usr/local, or in ~/.local if the build cannot write there.
 # Before release, pin a commit on the main branch.
@@ -23,12 +24,12 @@ initialize:
   - name: Install the Entire CLI, Graph, and Brain
     run: |
       set -euo pipefail
-      commit=95eaff151f483c2d8376a3a56f78117daddd3f69
-      sha256=6d73256dc6aa0b55c1986c4d70dadc5ad2db0e708b893db8235efae5ca3cdc0c
+      commit=000f66b9fa3708aa46fcd78ab9345bc18e8bd8d6
+      sha256=6425121e61385850f2b45178d73a94fcc345fa7e2c605caac7ced83e949f3373
       script=$(mktemp)
       curl -fsSL -o "$script" "https://raw.githubusercontent.com/entireio/skills/$commit/devin/setup/setup.sh"
       echo "$sha256  $script" | sha256sum -c -
-      bash "$script" install
+      ENTIRE_DEVIN_PINNED_INSTALL=1 bash "$script" install
       rm -f "$script"
   # To record Devin sessions in Entire, remove the "# " from these lines and
   # read "Record Devin sessions" in README.md. It saves prompts and tool output.
@@ -41,17 +42,17 @@ initialize:
   #   run: |
   #     bin=/usr/local/bin
   #     [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
-  #     "$bin/entire-devin" install-capture
+  #     ENTIRE_DEVIN_PINNED_INSTALL=1 "$bin/entire-devin" install-capture
 
 # Devin clears the build's environment variables before each build, and some
 # builds skip initialize. Running install again sets them and repairs anything
-# missing. It downloads nothing when the tools are already in place.
+# missing. It uses the same pins as initialize.
 maintenance:
   - name: Keep Entire ready
     run: |
       bin=/usr/local/bin
       [ -x "$bin/entire-devin" ] || bin="$HOME/.local/bin"
-      "$bin/entire-devin" install
+      ENTIRE_DEVIN_PINNED_INSTALL=1 "$bin/entire-devin" install
 
 # A step that fails here fails the whole build, so this one only reports.
 post-build:

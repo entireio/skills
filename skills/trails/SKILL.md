@@ -63,10 +63,10 @@ Run `entire version`. If the command is not found, stop and tell the user:
 "The Entire CLI is required but not installed. Install it from
 https://docs.entire.com/installation and try again."
 
-`entire trail` commands use the network and read the saved login from the OS
-keyring. In a sandbox, run them outside it. "Keychain is not accessible" and
-"network is not allowed" mean the sandbox blocked the call. If the CLI says you
-are not logged in, stop and ask the user to run `entire login`.
+Authenticated `entire trail` commands need network access and may read the saved
+login from the OS keyring. "Keychain is not accessible" and "network is not
+allowed" can indicate a sandbox restriction. Report the access problem. Ask
+the user to run `entire login` only when the CLI confirms they are logged out.
 
 ### 2. Find the trail
 
@@ -205,7 +205,10 @@ Then stop, and report:
 
 - **CLI not installed or not logged in** → the messages in step 1.
 - **Trail not found** → ask the user to check the number. A bare number is a
-  trail; a change is `<repo>/<n>`. `entire trail list --mine` lists the user's own.
+  trail; a change is `<repo>/<n>`. To search a project, use
+  `entire trail list --project '<forge>/<project>'`. To list the user's authored
+  and assigned trails across projects, use `entire trail list --mine` on its own.
+  The CLI rejects `--project` with `--mine`.
 - **"use a project trail ID or number"** → you passed a branch name. Use
   `--branch '<name>'`.
 - **The branch belongs to another trail** → show the user that trail. Don't move

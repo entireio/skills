@@ -41,15 +41,16 @@ you may run `entire login`. Do it now, without asking again.
    log=$(mktemp); nohup entire login --device >"$log" 2>&1 </dev/null & sleep 4; echo "$log"; cat "$log"
    ```
 
-   If the user chose a file in step 2, write `ENTIRE_TOKEN_STORE=file` before
-   `entire`.
+   If the user chose a file in step 2, put `ENTIRE_TOKEN_STORE=file` immediately
+   before `nohup`. Use the same store for the status check in step 5.
 
 4. Show the user the link after `Login URL:` and the code after `Device code:`,
    each on its own line. Ask them to open the link, check that the code matches,
    approve, and tell you when they have. If neither line is there, show what the
    log says. Stop there and wait for their answer.
 
-5. Then run `entire auth status --json` again. If `logged_in` is `true`, say who
+5. Then run `entire auth status --json` again. For the file option, run
+   `ENTIRE_TOKEN_STORE=file entire auth status --json`. If `logged_in` is `true`, say who
    is logged in. If not, read the log: the code may have expired, and then the
    user can run `/entire:login` again. If the login is in a file, tell the user
    to put `"token_store": "file"` in Entire's `config.json`, or later sessions

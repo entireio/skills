@@ -21,10 +21,11 @@ in. Do it there, and nowhere else.
    don't create one.
 2. Run `command -v entire` and `command -v entire-agent-devin`, each by itself. If either is missing, point to
    `/entire:setup` and stop.
-3. Before you turn it on, tell the user in two sentences what is saved: prompts,
-   replies, tool output and Devin's thinking, with the secrets that Entire
-   recognizes removed. It is uploaded with `git push`, so people who can read the
-   repository can read it.
+3. Explain that Entire saves prompts, replies, tool output and, when available
+   locally, Devin's thinking. Entire removes secrets it recognizes and uploads
+   the checkpoint with `git push`, making it visible to repository readers.
+   In a cloud workspace with multiple enabled repositories, also explain that
+   shared prompts and tool output can appear in each one where Devin commits.
 4. If the repository is public, or you can't tell, ask whether to go on, and wait
    for the answer. Otherwise go on.
 5. Run `entire enable --agent devin`.

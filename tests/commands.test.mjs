@@ -14,9 +14,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 // Official plugins that may be missing here. Only their bare name is allowed, since
 // nothing checks their subcommands and flags.
-const PLUGINS_NOT_CHECKED = ['investigate', 'run', 'stream'];
-// The stream plugin knows these once its Devin support is released. Remove them then.
-const NOT_RELEASED = ['stream devin -- --resume VALUE', 'stream list', 'stream attach'];
+const PLUGINS_NOT_CHECKED = ['investigate', 'run'];
 
 const cache = new Map();
 function help(command) {
@@ -68,7 +66,7 @@ function commandsIn(markdown) {
 }
 
 async function problem(text) {
-  if ([...PLUGINS_NOT_CHECKED, ...NOT_RELEASED].includes(text)) return null;
+  if (PLUGINS_NOT_CHECKED.includes(text)) return null;
   const words = text.split(/\s+/);
   const command = [];
   for (const word of words) {

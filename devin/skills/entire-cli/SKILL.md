@@ -28,11 +28,12 @@ The rule `rules/entire.md` says what you may run. This skill says how.
 | --- | --- |
 | See if Entire is on, install it, or turn recording on | `/entire:status`, `/entire:setup`, `/entire:enable` |
 | Log in or out | `/entire:login`, `/entire:logout` |
-| Show a session live | `/entire:stream` |
 | Find past work, or why code is as it is | `/entire:using-entire` |
 | Open, check or fix a trail | `/entire:trails`, `/entire:address-findings` |
 
-Only the user can start the ones in the first three rows. Name the one they need.
+Only the user can start the ones in the first two rows. Name the one they need.
+
+Live streaming from Devin is unavailable in this version. Do not try to start or attach a stream.
 
 ## Entire hosts Git repositories
 
