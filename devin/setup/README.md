@@ -89,15 +89,13 @@ Real Devin CLI sessions have been captured on Linux and macOS with development b
 
 To save a cloud session on Entire, Devin's service account needs the `writer` role. Cloud hooks report tool calls and results. The final reply is available when Devin supplies it. They can omit the first prompt and leave out Devin's thinking, the model and token counts. When Devin omits the first prompt, recording before the first shell command lets Entire link a commit made by that command. This requires both the plugin's `PreToolUse` hook and a recorder that handles it. That case has been checked with simulated cloud events and real Git commits.
 
-For hooks that start above a clone on CLI 0.14.1, export
-`ENTIRE_DEVIN_CLOUD_REPO` in the session environment before starting Devin.
-For a clone at `~/repos/delivery-window`, use `delivery-window`. The updated
-plugin checks the Cloud session ID and limits forwarding to that direct child.
-It needs `/usr/bin/python3` and Devin's plugin root. This path has been checked
-with simulated events, the released CLI and real commits. Keep one enabled
-clone per session. The selector applies to hooks started above a clone.
+Cloud hooks start above the clones. The plugin finds the clone if exactly one has
+opted in, also with CLI 0.14.1, so keep one enabled clone per session. With several,
+you need the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065),
+which is in CLI releases after 0.14.1. The plugin needs `/usr/bin/python3` and Devin's
+plugin root for this.
 
-Unscoped Cloud capture needs the [CLI routing fix](https://entire.com/gh/entireio/cli/-/trails/3719/changes/2065), which is in CLI releases after 0.14.1. Verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
+Verify a fresh blueprint build by starting a new session, making a commit and opening its checkpoint in Entire. A passing `check --tools` only verifies the installed tools.
 
 ## Install from local builds
 

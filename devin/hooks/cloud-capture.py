@@ -1,6 +1,8 @@
-"""Run a parent-directory Cloud hook in one explicitly selected clone.
+"""Run a Cloud hook that starts in ~/repos in the clone that it is for.
 
-CLI 0.14.1 can record events in a clone but cannot find it from ~/repos.
+CLI 0.14.1 can record events in a clone but cannot find it from ~/repos. That is
+the clone that ENTIRE_DEVIN_CLOUD_REPO names or, if that is not set, the only one
+where recording is on. Otherwise the CLI decides.
 Never infer a destination from the prompt or from a tool's path.
 """
 import json
@@ -19,23 +21,32 @@ def outside(folder, candidate):
     return target != folder and folder not in target.parents
 
 
-def capture():
-    parent = Path.cwd()
-    name = os.environ.get("ENTIRE_DEVIN_CLOUD_REPO", "")
-    if not name or name in (".", "..") or "/" in name or "\\" in name:
-        return
-    # Match the entry exactly, even on a case-insensitive volume.
-    if name not in os.listdir(parent):
-        return
-    repo = parent / name
+def opted_in(repo):
     if repo.is_symlink() or not repo.is_dir():
-        return
+        return False
     local = repo / ".entire/settings.local.json"
     for item in (repo / ".git", repo / ".entire", local):
         if item.is_symlink() or not item.exists():
-            return
-    if not local.is_file() or json.loads(local.read_bytes()).get("external_agents") is not True:
+            return False
+    try:
+        return local.is_file() and json.loads(local.read_bytes()).get("external_agents") is True
+    except (OSError, ValueError, AttributeError):
+        return False
+
+
+def capture():
+    parent = Path.cwd()
+    raw = sys.stdin.buffer.read(LIMIT + 1)
+    if len(raw) > LIMIT:
         return
+    cloud = re.fullmatch(r"devin-[0-9a-f]{32}", json.loads(raw).get("session_id", ""))
+    name = os.environ.get("ENTIRE_DEVIN_CLOUD_REPO")
+    # Names come from the directory, so they match exactly on every volume.
+    clones = [parent / n for n in os.listdir(parent) if name in (None, n)] if cloud else []
+    clones = [c for c in clones if opted_in(c)]
+    if name is not None and not clones:
+        return
+    folder = clones[0] if len(clones) == 1 else parent
 
     # Never run a tool from the target clone or its siblings.
     env = os.environ.copy()
@@ -48,14 +59,9 @@ def capture():
         return
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         env.pop(key, None)
-    raw = sys.stdin.buffer.read(LIMIT + 1)
-    if len(raw) > LIMIT:
-        return
-    if not re.fullmatch(r"devin-[0-9a-f]{32}", json.loads(raw).get("session_id", "")):
-        return
     # The CLI enforces its own tracking, trust and enablement checks.
     subprocess.run([entire, "hooks", "devin", sys.argv[1]], input=raw,
-                   cwd=repo, env=env, timeout=25, check=False)
+                   cwd=folder, env=env, timeout=25, check=False)
 
 
 if __name__ == "__main__":

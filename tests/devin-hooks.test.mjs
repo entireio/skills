@@ -520,4 +520,23 @@ test('Cloud routing sends events only to the selected clone', (t) => {
   rmSync(local);
   fire('Stop', 'my repo');
   assert.ok(!existsSync(where));
+
+  // Devin's cloud does not pass the setting to hooks. One clone that opted in is enough.
+  const ranIn = (event, input = cloud, env = {}) => {
+    fire(event, undefined, input, { PATH: `${dir}/bin:/usr/bin:/bin`, ...env });
+    const ran = existsSync(where) ? readFileSync(where, 'utf8').split('|')[0] : '';
+    rmSync(where, { force: true });
+    return ran;
+  };
+  const other = path.join(parent, 'other');
+  mkdirSync(path.join(other, '.git'), { recursive: true });
+  mkdirSync(path.join(other, '.entire'));
+  assert.equal(ranIn('Stop'), parent); // none opted in, so the CLI decides
+  writeFileSync(local, '{"external_agents":true}');
+  for (const event of Object.keys(VERBS)) assert.equal(ranIn(event), repo, event);
+  for (const PLUGIN_ROOT of ['fake', '']) assert.equal(ranIn('Stop', cloud, { PLUGIN_ROOT }), parent);
+  assert.equal(ranIn('Stop', '{"session_id":"snowy-day"}'), parent);
+  writeFileSync(path.join(other, '.entire/settings.local.json'), '{"external_agents":true}');
+  assert.equal(ranIn('Stop'), parent); // two opted in
+  assert.ok(!existsSync(path.join(parent, 'ran')));
 });

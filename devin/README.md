@@ -152,16 +152,15 @@ can start a turn before the first shell command so that even a commit in that
 command can get a checkpoint. A missing prompt is marked as missing. Cloud hooks
 provide tool activity. Final replies depend on what Devin reports. Reasoning, model and token counts are unavailable.
 
-When a cloud hook runs from `~/repos` without identifying a repository,
-the CLI sends it to each eligible clone that opted in. Shared prompts and tool
-output can be stored in those clones and appear in checkpoints in every one
-where Devin commits. Keep one enabled repository in each Cloud workspace. To restrict hooks that
-start above the repositories, set `ENTIRE_DEVIN_CLOUD_REPO` to one clone's
-directory name before the session starts. A missing directory, path containing a
-slash, symlink or clone without local opt-in receives nothing. The plugin uses
-`/usr/bin/python3` for this path. This also allows CLI 0.14.1 to handle
-parent-directory events with the updated adapter.
-The selector cannot remove information about other repositories from messages.
+Cloud hooks start in `~/repos`, above the clones. If exactly one clone there has
+opted in, the plugin records the session in it, also with CLI 0.14.1. If several
+have, the CLI decides: 0.14.1 records nothing, and later versions send each event
+to all of them. Shared prompts and tool output then appear in the checkpoints of
+every one where Devin commits. Keep one enabled repository in each Cloud workspace.
+`ENTIRE_DEVIN_CLOUD_REPO` can name the clone's directory instead, but Devin did not
+pass a variable from the blueprint's `$ENVRC` to hooks when we tried. A name that is
+not an opted-in clone records nothing. The plugin uses `/usr/bin/python3` for this.
+None of this removes information about other repositories from messages.
 Do not use the older recorder at d1ba5b0 in Cloud. It can retain the sender's
 identity in checkpoint data.
 
