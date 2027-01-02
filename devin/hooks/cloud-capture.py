@@ -10,8 +10,9 @@ import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
+import signal
 import sys
+import tempfile
 
 LIMIT = 16 * 1024 * 1024
 
@@ -59,13 +60,20 @@ def capture():
         return
     for key in ("GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE"):
         env.pop(key, None)
+    with tempfile.TemporaryFile() as event:
+        event.write(raw)
+        event.seek(0)
+        os.dup2(event.fileno(), 0)
+    os.chdir(folder)
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    # Become the CLI. As its parent, this script would be recorded as the session's
+    # owner, and the CLI ends a session whose owner has exited.
     # The CLI enforces its own tracking, trust and enablement checks.
-    subprocess.run([entire, "hooks", "devin", sys.argv[1]], input=raw,
-                   cwd=folder, env=env, timeout=25, check=False)
+    os.execve(entire, [entire, "hooks", "devin", sys.argv[1]], env)
 
 
 if __name__ == "__main__":
     try:
         capture()
-    except (OSError, ValueError, TypeError, AttributeError, RecursionError, subprocess.TimeoutExpired):
+    except (OSError, ValueError, TypeError, AttributeError, RecursionError):
         pass

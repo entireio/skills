@@ -521,6 +521,18 @@ test('Cloud routing sends events only to the selected clone', (t) => {
   fire('Stop', 'my repo');
   assert.ok(!existsSync(where));
 
+  // Entire takes the first process above it that is not a shell as the session's owner,
+  // and ends the session when that exits. It must not be our script.
+  writeFileSync(local, '{"external_agents":true}');
+  fake(path.join(dir, 'bin'), 'ps -o comm= -p "$PPID" > "$HOME/parent"');
+  for (const event of Object.keys(VERBS)) {
+    fire(event, 'my repo');
+    assert.match(readFileSync(path.join(dir, 'parent'), 'utf8').trim(), /(^|\/)(ba|da|z)?sh$/, event);
+    rmSync(path.join(dir, 'parent'));
+  }
+  rmSync(local);
+  fake(path.join(dir, 'bin'), 'printf "%s|%s|%s|" "$PWD" "$*" "$GIT_DIR" > "$HOME/where"; cat >> "$HOME/where"');
+
   // Devin's cloud does not pass the setting to hooks. One clone that opted in is enough.
   const ranIn = (event, input = cloud, env = {}) => {
     fire(event, undefined, input, { PATH: `${dir}/bin:/usr/bin:/bin`, ...env });
