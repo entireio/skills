@@ -61,6 +61,8 @@ This downloads the latest release of `entire-agent-devin`. It needs the CLI inst
 entire devin install-capture
 ```
 
+On machines where building code is prohibited, use `entire devin install-capture --release-only`. This fails without a usable recorder or published archive and never starts a Go build. In pinned mode a fresh installation with this flag will fail until a reviewed release is configured.
+
 **Until the first release**, the command builds the agent from the commit in `CAPTURE_COMMIT` of `setup.sh`, which needs Go 1.26 or later. Go 1.21 or later can download that toolchain automatically. Uncached dependencies can require proxy.golang.org, storage.googleapis.com and sum.golang.org. If the commit is unavailable, use a trusted source copy as described below. Do not substitute the latest branch. The session hook never builds from source.
 
 **Standalone preview ZIP.** The separately assembled `Entire-Devin-Plugin.zip` includes the recorder. From its extracted root, use the bundled module with a writable installation prefix you own.
