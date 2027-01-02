@@ -446,7 +446,7 @@ test('works with the real Brain', { skip: !brain && 'Entire Brain is not install
   assert.match(run(dir, { ...failure, session_id: 's2' }, inherited).context.additionalContext, /Never retry charges/);
 });
 
-test('a cloud session installs the tools that are missing, and nothing else does', (t) => {
+test('only Cloud installs a missing CLI and skips unpinned recorder releases', (t) => {
   const dir = setup(t);
   const plugin = path.join(dir, 'plugin');
   mkdirSync(path.join(plugin, 'devin/hooks'), { recursive: true });
@@ -471,9 +471,9 @@ test('a cloud session installs the tools that are missing, and nothing else does
   assert.deepEqual(start('{"session_id":"snowy-day","cwd":"devin-' + 'a'.repeat(32) + '"}'), []);
   assert.deepEqual(start(cloud, { ENTIRE_PLUGIN_AUTO_INSTALL: 'off' }), []);
   // The session that installs the CLI is recorded from its first event.
-  assert.deepEqual(start(cloud), ['install --cli-only', 'install-capture --release-only']);
+  assert.deepEqual(start(cloud), ['install --cli-only']);
   assert.equal(readFileSync(path.join(dir, 'captured'), 'utf8'), `hooks devin session-start\n${cloud}`);
-  assert.deepEqual(start(cloud), ['install-capture --release-only']);
+  assert.deepEqual(start(cloud), []);
   fake(path.join(dir, 'bin'), 'exit 0', 'entire-agent-devin');
   assert.deepEqual(start(cloud), []);
 });

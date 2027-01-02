@@ -16,7 +16,7 @@ BRAIN_VERSION=0.7.0
 
 # Until the capture agent has a release, install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=2f68e75ec65de3a9de5a98d036ef56f036c9d385
+CAPTURE_COMMIT=d879b215c488773dcb27fc68bc0d5d21a8b75de9
 
 digest() {
   case "$1" in
@@ -686,7 +686,7 @@ cmd_install_capture() {
   release=""
   file="entire-agent-devin_$(platform).tar.gz"
   # No reviewed release yet. In unattended mode only the blueprint can
-  # build CAPTURE_COMMIT. The session hook passes --release-only and skips it.
+  # build CAPTURE_COMMIT. The session hook installs only the CLI.
   if [ -z "$local_source" ] && ! pinned_install; then release=$(latest_release "$origin"); fi
   if [ -n "$local_source" ]; then
     [ -z "$SUDO" ] || die "local builds need a writable prefix." "Choose a prefix that you own."
