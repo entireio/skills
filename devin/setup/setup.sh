@@ -16,7 +16,7 @@ BRAIN_VERSION=0.7.0
 
 # Until the capture agent has a release, install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=0945d05205e0cfe1529c8c4421c73c3e62302d18
+CAPTURE_COMMIT=abbff722858b4c155a28641afc18461ec2b5cb91
 
 digest() {
   case "$1" in
@@ -872,7 +872,7 @@ check_capture() {
   file="$root/.devin/hooks.v1.json"
   if ! command -v entire-agent-devin >/dev/null; then
     fix "The Devin capture agent, entire-agent-devin, is not on PATH. Devin sessions are not captured." \
-      "To build the unreleased version, run: entire devin install-capture"
+      "To install it, run: entire devin install-capture"
     return 0
   elif ! command -v jq >/dev/null; then
     fix "jq is not installed, so the Devin hooks were not checked." "Install jq, then run this again."
