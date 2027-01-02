@@ -16,7 +16,7 @@ BRAIN_VERSION=0.7.0
 
 # Until the capture agent has a release, install-capture builds it from this
 # commit. The commit also fixes every dependency, through the agent's go.sum.
-CAPTURE_COMMIT=abbff722858b4c155a28641afc18461ec2b5cb91
+CAPTURE_COMMIT=0d50b7ac2e663cce3262d93fa318ae05274d7eec
 
 digest() {
   case "$1" in
@@ -724,7 +724,7 @@ cmd_install_capture() {
   cat <<'EOF'
 It saves prompts, replies, tool output and, when available locally, Devin's
 thinking. Entire removes secrets it recognizes, but it can miss some.
-Cloud capture needs an Entire CLI that routes hooks from the workspace root.
+In the cloud, record one repository per workspace.
 Done. Next, run this in each repository: entire enable --agent devin
 EOF
 }
