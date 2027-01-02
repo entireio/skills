@@ -696,23 +696,53 @@ test_install_capture() {
 
   # What the README puts in a repository's blueprint: it must turn capture on in
   # a new clone and change no file that Git tracks.
-  git clone -q "$T/repo" "$T/clone"
-  cd "$T/clone"
+  # The Cloud helper excludes programs installed inside the workspace.
+  git clone -q "$T/repo" "$T/repos/clone"
+  cd "$T/repos/clone"
   identity
   run entire devin check; rc 1; has "$OUT" "not turned on in this clone"
   run entire enable --agent devin; rc 0
   [ -z "$(git status --porcelain)" ] || fail "changed the clone" "$(git status --porcelain)"
   run entire devin check; has "$OUT" "hooks are in place"; has "$OUT" "Entire's Git hooks are installed"
 
-  # A session that only its hooks report, as expected in the cloud.
-  local event='"session_id":"some-session","prompt_id":"p1","cwd":"'"$PWD"'"'
-  echo "{$event,\"hook_event_name\":\"UserPromptSubmit\",\"prompt\":\"add a file\"}" | entire hooks devin user-prompt-submit
+  # In Cloud only the plugin receives tool calls. It runs above the clone,
+  # and the blueprint selector may be missing from the hook environment.
+  # Also deliver the two lifecycle events in the clone. Those alone can
+  # create a checkpoint with just the prompt, masking missing tool hooks.
+  local session=devin-0123456789abcdef0123456789abcdef checkpoint ref
+  cloud_event() {
+    local command payload
+    command=$(jq -er --arg name "$1" '.hooks[$name][0].hooks[0].command' "$HERE/../hooks/hooks.json")
+    payload=$(jq -nc --arg name "$1" --arg session "$session" --arg cwd "$PWD" --argjson fields "$2" \
+      '{session_id:$session,prompt_id:"p1",cwd:$cwd,hook_event_name:$name} + $fields')
+    (cd .. && env -u ENTIRE_DEVIN_CLOUD_REPO DEVIN_PROJECT_DIR="$PWD" PLUGIN_ROOT="$HERE/../.." bash -c "$command" <<<"$payload")
+    case "$1" in
+      UserPromptSubmit) entire hooks devin user-prompt-submit <<<"$payload" ;;
+      Stop) entire hooks devin stop <<<"$payload" ;;
+    esac
+  }
+  cloud_event UserPromptSubmit '{"prompt":"add a file"}'
   echo hello >new.txt
-  echo "{$event,\"hook_event_name\":\"PostToolUse\",\"tool_name\":\"write\",\"tool_input\":{\"file_path\":\"$PWD/new.txt\"},\"tool_response\":{\"success\":true,\"output\":\"ok\"}}" | entire hooks devin post-tool-use
-  echo "{$event,\"hook_event_name\":\"Stop\",\"last_assistant_message\":\"done\"}" | entire hooks devin stop
+  cloud_event PostToolUse '{"tool_name":"write","tool_input":{"file_path":"new.txt"},"tool_response":{"success":true,"output":"file added"}}'
+  cloud_event PreToolUse '{"tool_name":"exec","tool_input":{"command":"git commit -m \"add a file\""}}'
   git add new.txt
   git commit -qm "add a file"
-  has "$(git log -1 --format=%B)" "Entire-Checkpoint: "
+  # The end of the turn must refresh the checkpoint created by the commit.
+  cloud_event PostToolUse '{"tool_name":"exec","tool_input":{"command":"git commit -m \"add a file\""},"tool_response":{"success":true,"output":"committed"}}'
+  # Cloud can deliver the reply through message_user and leave Stop empty.
+  cloud_event PostToolUse '{"tool_name":"message_user","tool_input":{"message":"done","everything_done":true},"tool_response":{"success":true,"output":"sent"}}'
+  cloud_event Stop '{}'
+  checkpoint=$(git log -1 --format=%B | sed -n 's/^Entire-Checkpoint: //p')
+  [ -n "$checkpoint" ] || fail "no checkpoint for the Cloud session"
+  ref=$(git for-each-ref --format='%(refname)' "refs/entire/checkpoints/*/$checkpoint")
+  [ -n "$ref" ] || fail "missing checkpoint ref for $checkpoint"
+  git show "$ref:0/transcript.jsonl" | jq -es '
+    [.[].content[]] as $blocks |
+    [$blocks[].text | select(. != null)] == ["add a file"] and
+    [$blocks[] | select(.name == "message_user" and .input.everything_done) | .input.message] == ["done"] and
+    [$blocks[] | select(.type == "tool_use") | [.name,.result.status,.result.output]] ==
+      [["write","success","file added"],["exec","success","committed"],["message_user","success","sent"]]
+  ' >/dev/null || fail "the checkpoint lost the prompt, tool call, result or reply"
 
   # A second run needs no Go and no network. A changed program is replaced.
   stub go 'exit 1'
@@ -732,7 +762,7 @@ test_install_capture() {
   run entire devin uninstall; rc 0
   [ -z "$(find "$PREFIX" -type f -o -type l)" ] || fail "files left behind" "$(find "$PREFIX")"
   # Nothing of the session is outside the clone.
-  [ -z "$(find "$home" "$XDG_DATA_HOME" -name '*some-session*')" ] || fail "the agent wrote elsewhere"
+  [ -z "$(find "$home" "$XDG_DATA_HOME" -name "*$session*")" ] || fail "the agent wrote elsewhere"
 }
 
 # Taking Entire out of a repository needs the tools, so uninstall must not
